@@ -10,7 +10,9 @@ import typer
 
 from copiloto.db.migrate import apply_migrations
 from copiloto.db.pool import DatabasePools
-from copiloto.domain.errors import CopilotoError
+from copiloto.domain.context import TenantScope
+from copiloto.domain.errors import CopilotoError, InvalidRoleError, WorkspaceNotFoundError
+from copiloto.domain.models import SearchFilters
 from copiloto.ingestion.pipeline import IngestionPipeline, stage_document_for_ingestion
 from copiloto.ingestion.worker import IngestionWorker
 from copiloto.llm.protocol import Embedder
@@ -19,6 +21,7 @@ from copiloto.repositories.documents import DocumentRepository
 from copiloto.repositories.embedding_cache import EmbeddingCacheRepository
 from copiloto.repositories.workspaces import WorkspaceRepository
 from copiloto.retrieval.embeddings import CachedEmbedder, FakeEmbedder, GeminiEmbedder
+from copiloto.retrieval.hybrid import HybridSearcher
 from copiloto.settings import MIGRATIONS_DIR, Settings
 
 app = typer.Typer(
@@ -106,7 +109,8 @@ def ingest(
     roles: Annotated[
         str,
         typer.Option(
-            "--roles", help="Roles permitidos separados por coma (ej. vendedor,direccion)."
+            "--roles",
+            help="Roles permitidos separados por coma (ej. vendedor,direccion).",
         ),
     ],
     title: Annotated[
@@ -119,7 +123,10 @@ def ingest(
     ] = "internal",
     fake_embedder: Annotated[
         bool,
-        typer.Option("--fake-embedder", help="Usar FakeEmbedder determinista sin llamar a Gemini."),
+        typer.Option(
+            "--fake-embedder",
+            help="Usar FakeEmbedder determinista sin llamar a Gemini.",
+        ),
     ] = False,
 ) -> None:
     """Ingesta un archivo dentro de un workspace ejecutando el pipeline en el mismo proceso."""
@@ -137,7 +144,7 @@ def ingest(
             ws_repo = WorkspaceRepository(pools.api)
             workspace = await ws_repo.get_by_slug(workspace_slug)
             if workspace is None:
-                raise CopilotoError(f"No existe el workspace '{workspace_slug}'.")
+                raise WorkspaceNotFoundError(f"No existe el workspace '{workspace_slug}'.")
 
             ws_roles = await ws_repo.list_roles(workspace.id)
             admin_roles = [r.key for r in ws_roles if r.can_manage_kb]
@@ -183,6 +190,110 @@ def ingest(
                 f"Documento '{final_doc.slug}' listo: {final_doc.chunk_count} chunks "
                 f"(workspace={workspace.slug}, roles={','.join(final_doc.allowed_roles)})."
             )
+        finally:
+            await pools.close()
+
+    try:
+        asyncio.run(_run())
+    except CopilotoError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command()
+def search(
+    workspace_slug: Annotated[str, typer.Argument(help="Slug del workspace a consultar.")],
+    query: Annotated[str, typer.Argument(help="Consulta en lenguaje natural o código.")],
+    role: Annotated[str, typer.Option("--role", help="Rol del usuario en el workspace.")],
+    category: Annotated[
+        str | None,
+        typer.Option("--category", help="Filtrar por categoría exacta."),
+    ] = None,
+    document: Annotated[
+        str | None,
+        typer.Option("--document", help="Filtrar por slug de documento."),
+    ] = None,
+    top_k: Annotated[
+        int,
+        typer.Option("--top-k", min=1, max=20, help="Cantidad máxima de fragmentos a devolver."),
+    ] = 6,
+    explain: Annotated[
+        bool,
+        typer.Option("--explain", help="Imprimir rankings por canal y detalle de fusión RRF."),
+    ] = False,
+    fake_embedder: Annotated[
+        bool,
+        typer.Option(
+            "--fake-embedder",
+            help="Usar FakeEmbedder determinista sin llamar a Gemini.",
+        ),
+    ] = False,
+) -> None:
+    """Ejecuta una búsqueda híbrida segura (vector + FTS + códigos con RRF) filtrada por rol."""
+    settings = Settings()
+
+    async def _run() -> None:
+        pools = DatabasePools.from_settings(settings)
+        await pools.open()
+        try:
+            ws_repo = WorkspaceRepository(pools.api)
+            workspace = await ws_repo.get_by_slug(workspace_slug)
+            if workspace is None:
+                raise WorkspaceNotFoundError(f"No existe el workspace '{workspace_slug}'.")
+
+            ws_roles = await ws_repo.list_roles(workspace.id)
+            valid_roles = {r.key for r in ws_roles}
+            if role not in valid_roles:
+                raise InvalidRoleError(
+                    f"El rol '{role}' no pertenece al workspace '{workspace_slug}' "
+                    f"(válidos: {', '.join(sorted(valid_roles))})."
+                )
+
+            embedder = _build_cli_embedder(
+                settings,
+                EmbeddingCacheRepository(pools.api),
+                use_fake=fake_embedder,
+            )
+            searcher = HybridSearcher(pools.api, embedder)
+            scope = TenantScope(workspace_id=workspace.id, role=role)
+            filters = SearchFilters(category=category, document_slug=document)
+
+            info = await searcher.explain(scope, query, filters=filters, top_k=top_k)
+
+            if explain:
+                typer.echo(f"Workspace: {workspace.slug} | Rol: {role}")
+                typer.echo(f"Query:     {info.query}")
+                typer.echo(f"tsquery:   {info.tsquery or '(vacía)'}")
+                codes_label = (
+                    ", ".join(info.extracted_codes) if info.extracted_codes else "(ninguno)"
+                )
+                typer.echo(f"Códigos:   {codes_label}")
+                typer.echo("Rankings por canal (top 10 chunk_ids):")
+                for ch_name in ("semantic", "lexical", "code"):
+                    ch_ids = info.channel_rankings.get(ch_name, [])[:10]
+                    typer.echo(f"  - {ch_name:8s}: {ch_ids}")
+                typer.echo("-" * 72)
+
+            if not info.results:
+                typer.echo("Sin resultados visibles para este rol y consulta.")
+                return
+
+            for pos, chunk in enumerate(info.results, start=1):
+                page_info = (
+                    f"pág. {chunk.page_start}" if chunk.page_start is not None else "sin pág."
+                )
+                ranks_info = ", ".join(f"{k}=#{v}" for k, v in sorted(chunk.ranks.items()))
+                snippet = " ".join(chunk.content.split())
+                if len(snippet) > 180:
+                    snippet = snippet[:179] + "…"
+                typer.echo(
+                    f"[{pos}] chunk_id={chunk.chunk_id} | score={chunk.score:.5f} ({ranks_info})"
+                )
+                typer.echo(
+                    f"    doc={chunk.document_slug} ({chunk.category}) | "
+                    f"sección='{chunk.section_title}' | {page_info}"
+                )
+                typer.echo(f"    {snippet}")
         finally:
             await pools.close()
 

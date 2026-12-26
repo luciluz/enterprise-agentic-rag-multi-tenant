@@ -83,3 +83,29 @@ class IngestionJob:
     attempts: int
     run_after: datetime
     last_error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SearchFilters:
+    """Filtros opcionales para acotar la búsqueda híbrida dentro del scope activo."""
+
+    category: str | None = None
+    document_slug: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievedChunk:
+    """Fragmento hidratado con metadatos del documento y trazabilidad de ranking por canal."""
+
+    chunk_id: int
+    document_id: UUID
+    document_slug: str
+    document_title: str
+    category: str
+    section_title: str
+    page_start: int | None
+    page_end: int | None
+    chunk_index: int
+    content: str
+    score: float
+    ranks: dict[str, int]
