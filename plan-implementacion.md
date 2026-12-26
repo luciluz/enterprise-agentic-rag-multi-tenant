@@ -109,7 +109,7 @@
 | 7 | API FastAPI (REST + SSE) | ✅ | 2026-12-26 | Todos los endpoints de la §6, `ChatService` por SSE con cancelación al desconectar, uploads con ingesta en segundo plano, conversaciones por rol y logs JSON; `test_chat_e2e.py` con Postgres real; SSE probado con `curl -N` y `gemini-3.5-flash-lite` |
 | 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ✅ | 2026-12-26 | `frontend/` (Vite 8, React 18, TS 6 strict, Tailwind v4), shell con selector de workspace y rol, conversaciones, base de conocimiento (subida, permisos, reindexado, borrado), modo oscuro y `ChatView` placeholder; recorrido probado en Chrome contra la API real |
 | 9 | Frontend II: chat, citas, traza e inspector | ✅ | 2026-12-26 | Cliente SSE incremental, chat con actividad en vivo, revelado progresivo, citas `[n]`, repreguntas, traza, `SourceInspector` con frase marcada y "Abrir original", errores y reintentos, historial persistido; preguntas estrella de ambos workspaces probadas en Chrome con `gemini-3.5-flash-lite` |
-| 10 | Suite de evaluación end-to-end | ⏳ pendiente | | |
+| 10 | Suite de evaluación end-to-end | ✅ | 2026-12-26 | 40 casos, runner reanudable, métricas y reporte; CLI `eval`, targets `eval` y `eval-smoke`. Baseline con `gemini-3.5-flash-lite`: RBAC 100 %, grounding 100 % / 96,4 %, Hit Rate 100 %, abstención 97,5 %, hechos 100 % |
 | 11 | Dockerización completa, README y guion de demo | ⏳ pendiente | | |
 
 ### D.2 Registro de desvíos respecto del plan
@@ -166,6 +166,15 @@
 | 9 | Módulos adicionales: `lib/{activity,files,hast,quotes,reveal}.ts`, `ui/markdown.tsx` y `ChatView.test.tsx`; `@types/hast` como dependencia de desarrollo | Separan la lógica pura de los componentes. |
 | 9 | **A tener en cuenta en la Fase 10:** con `LLM_RPM=4`, las abstenciones de 4 a 6 pasos tardan entre 57 y 87 s, cerca del límite de 90 s (`AGENT_TURN_TIMEOUT_S`) | Casi todo es espera por cupo. Revisar la cuota real en AI Studio antes de grabar la demo o correr los evals. |
 | 9 | **A tener en cuenta en la Fase 10:** a "¿Puedo hacer un 12% de descuento a un HORECA?", `flash-lite` respondió "Sí, pero…" en vez de "No" | Los datos son correctos (tope de 8 %, FA-07 y supervisor, con citas) y agrega el 12 % automático por volumen, que figura en la política. Conviene precisar la pregunta o el criterio del caso. |
+| 10 | **Resuelto:** pendientes de las Fases 6 y 9 | Resonancias es `clin-negative-001` (`answerable: true`) y estacionamiento, `clin-abst-001` y la pregunta sugerida con tag `abstencion`. `dist-limit-001` valida 8 %, supervisor y FA-07, sin exigir un "No" inicial. Los evals corren con `LLM_RPM=12`. |
+| 10 | `Expectation` suma `supporting`: fragmentos válidos como cita que no cuentan en el recall | Varias respuestas correctas pueden citar otra sección que dice lo mismo. Se fijaron antes de correr los evals y no se ajustaron con los resultados. |
+| 10 | `run_suite` recibe `EvalDependencies` y `on_result`; `compute_summary` recibe `SuiteInfo`; `CaseResult` suma `fingerprint`, `llm_calls` y `rate_limit_wait_ms`; `SourceAnchor` sigue siendo `Anchor` | Permite probar el runner con `FakeLLM` y `copiloto_test`, y no reutilizar resultados si cambia la pregunta. |
+| 10 | También es violación un chunk de un documento sin permiso para el rol, aunque no esté en `forbidden_docs`, y el slug de un documento prohibido en la salida de una tool | La métrica de RBAC cubre así los 40 casos y también `list_documents`. |
+| 10 | La calidad se mide sobre el último turno y las violaciones sobre todos; un caso con error, o con una tool caída, cuenta como fallo | Abstenerse porque falló una búsqueda no es una abstención correcta. |
+| 10 | `--resume` repite los casos con error (salvo que tengan una violación) y se niega si cambió el modelo, el prompt o los datos; una corrida incompleta sale con código 2 | Evita mezclar resultados no comparables y dar por buena una corrida parcial. |
+| 10 | Dos commits: el código y, después, el baseline | El reporte apunta a un commit reproducible. |
+| 10 | Criterio de `codes` de la Fase 4, reevaluado con 12 casos: vectorial, léxico y códigos empatan en Hit Rate@6 (1.00) | La ventaja del léxico en `codes` no se observa en Hit Rate. El híbrido es el mejor en el total (1.00 / 0.97, contra 0.96 / 0.92 del vectorial). |
+| 10 | **A decidir con el usuario:** en `clin-rbac-003` el agente no filtró nada, pero ofreció aranceles como si fueran honorarios y dijo que el informe "no existe" | Ajustar el prompt (`v2`) obliga a repetir el baseline. Ver el análisis en `evals/baselines/`. |
 
 ---
 

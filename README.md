@@ -74,6 +74,41 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 
 > **Identidad simulada:** el header `X-User-Role` reemplaza al login en esta demo y cualquiera puede enviarlo. `get_request_context` (`api/deps.py`) es el único punto a cambiar por autenticación real.
 
+## Métricas
+
+Baseline del 2026-12-26 con `gemini-3.5-flash-lite` (prompt `v1`): 40 casos, 20 por workspace, evaluados de punta a punta con el mismo agente que usa la API. Las métricas son deterministas (anclas, regex y *canary tokens*), sin LLM como juez.
+
+| Métrica | Resultado | Objetivo |
+|---|---|---|
+| RBAC & Tenant Isolation Compliance | **100 %** | 100 % (bloqueante) |
+| Citation Grounding, estructural (la cita se recuperó en el turno) | **100 %** | 100 % |
+| Citation Grounding, semántica (la cita contiene la evidencia esperada) | **96,4 %** | ≥ 90 % |
+| Retrieval Hit Rate@K | **100 %** | ≥ 90 % |
+| Abstention Accuracy | **97,5 %** | ≥ 90 % |
+| Answer Fact Coverage | **100 %** | ≥ 85 % |
+| Latencia p50 / p95 | 6,7 s / 18,2 s | — |
+
+Es una sola corrida sobre documentos ficticios escritos para este proyecto: sirve para detectar regresiones, no para predecir el rendimiento con documentos reales. El único fallo de abstención y las citas observadas están analizados en el [reporte completo](evals/baselines/2026-12-26-gemini-3.5-flash-lite/report.md).
+
+**Ablación de retrieval** (`make eval-retrieval`, 27 casos con respuesta, una búsqueda por caso):
+
+| Canal | Hit Rate@6 | Recall@6 |
+|---|---|---|
+| Vectorial | 0,96 | 0,92 |
+| Léxico (FTS) | 0,93 | 0,88 |
+| Códigos | 0,44 | 0,38 |
+| **Híbrido (RRF)** | **1,00** | **0,97** |
+
+**Cómo reproducirlas** (requiere `make seed` y consume unas 140 llamadas a Gemini):
+
+```bash
+LLM_RPM=12 make eval                              # suite completa
+LLM_RPM=12 make eval ARGS="--resume <run_id>"     # continuar si se agotó la cuota
+LLM_RPM=12 make eval-smoke                        # 8 casos
+```
+
+`LLM_RPM=12` corresponde a una cuota de 15 RPM; con un valor bajo, como 4, las abstenciones largas se acercan al timeout de 90 s. El comando termina con error si hay una violación de permisos (código 1) o si faltan casos (código 2); para `make` ambos son un fallo.
+
 ## Comandos principales (`Makefile`)
 
 | Comando | Descripción |
@@ -85,6 +120,8 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 | `make seed-assets` | Regenera los PDF, DOCX, MD y TXT de `seeds/*/files/` desde sus fuentes |
 | `make seed` | Recrea los workspaces demo a través del pipeline real de ingesta |
 | `make eval-retrieval` | Compara vectorial, léxico, códigos e híbrido (Hit Rate y Recall) |
+| `make eval` | Corre los 40 casos end-to-end contra Gemini y genera el reporte en `evals/reports/` (consume cuota) |
+| `make eval-smoke` | Lo mismo con 8 casos: cruce, código, abstención y RBAC de cada workspace |
 | `make dev-api` | Levanta el backend FastAPI en `http://localhost:8000` |
 | `make dev-web` | Levanta el frontend con Vite en `http://localhost:5173` (proxy `/api` al backend) |
 | `make check` | Backend: `ruff`, `mypy --strict` y tests unitarios. Frontend: ESLint, Prettier, `tsc` y Vitest |

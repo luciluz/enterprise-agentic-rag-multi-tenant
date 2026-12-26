@@ -93,7 +93,7 @@ def render_report(summary: SuiteSummary, results: Sequence[CaseResult]) -> str:
         "| Indicador | Valor |",
         "| --- | --- |",
         f"| Latencia p50 / p95 | {_seconds(ops.latency_p50_ms)} / {_seconds(ops.latency_p95_ms)} |",
-        "| Latencia sin espera por cupo p50 / p95 | "
+        "| Latencia sin espera del limitador propio p50 / p95 | "
         f"{_seconds(ops.active_latency_p50_ms)} / {_seconds(ops.active_latency_p95_ms)} |",
         f"| Pasos promedio | {ops.avg_steps:.1f} |",
         f"| Llamadas al LLM | {ops.llm_calls} ({ops.retries} reintentos) |",
