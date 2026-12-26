@@ -4,12 +4,7 @@ Dos versiones: 90 segundos para un video de LinkedIn y 5 minutos para una entrev
 
 ## Antes de grabar
 
-1. Elegí el modelo en `.env`. El 26/12/2026, el Free Tier daba **20 requests por día** a `gemini-3.5-flash`: alcanza para unas 6 preguntas. Para ensayar y grabar conviene `flash-lite`:
-   ```dotenv
-   GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
-   LLM_RPM=12
-   ```
-   Revisá tu cuota en AI Studio: cambia según la cuenta y la fecha.
+1. Comprobá que `.env` tenga `GEMINI_CHAT_MODEL=gemini-3.5-flash-lite` y `LLM_RPM=12`, los valores por defecto. Con `gemini-3.5-flash`, el Free Tier daba 20 requests por día el 26/12/2026: no alcanza para ensayar y grabar. Revisá tu cuota en AI Studio, porque cambia.
 2. Corré `make demo`. Recrea los dos workspaces y borra sus conversaciones.
 3. Abrí `http://localhost:5173`, elegí **Distribuidora Mayorista del Sur** y el rol **Vendedor / Operador**.
 4. Hacé un ensayo completo. Las respuestas cambian de una corrida a otra: no leas en voz alta un texto que todavía no apareció.

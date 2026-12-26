@@ -78,7 +78,7 @@
 
 | # | Tema | Decisión |
 |---|---|---|
-| C1 | Modelo de chat | `gemini-3.5-flash` (`GEMINI_CHAT_MODEL`). Reemplaza a `gemini-2.5-flash` desde la Fase 5 (§D.2). |
+| C1 | Modelo de chat | `gemini-3.5-flash-lite` (`GEMINI_CHAT_MODEL`), con `LLM_RPM=12`. Reemplaza a `gemini-3.5-flash` desde el cierre de la Fase 11, por la cuota del Free Tier (§D.2). `gemini-3.5-flash` sigue disponible vía `.env`. |
 | C2 | Modelo para evals | `gemini-3.5-flash-lite` (`GEMINI_EVAL_MODEL`), por su mayor cuota diaria. El runner de evals lo usa por defecto y se puede sobrescribir con `--model`. Reemplaza a `gemini-2.5-flash-lite` desde la Fase 5 (§D.2). |
 | C3 | Modelo de embeddings | `gemini-embedding-001`, 768 dimensiones, con normalización L2 (`GEMINI_EMBED_MODEL`). |
 | C4 | Source Inspector | Muestra el **texto extraído** del documento con el chunk citado resaltado (y la quote, si está verificada), más un botón **"Abrir original"** que abre el archivo en una pestaña nueva (`/file#page=N` para PDF). **No** hay visor PDF embebido (pdf.js ni resaltado por coordenadas). |
@@ -110,7 +110,7 @@
 | 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ✅ | 2026-12-26 | `frontend/` (Vite 8, React 18, TS 6 strict, Tailwind v4), shell con selector de workspace y rol, conversaciones, base de conocimiento (subida, permisos, reindexado, borrado), modo oscuro y `ChatView` placeholder; recorrido probado en Chrome contra la API real |
 | 9 | Frontend II: chat, citas, traza e inspector | ✅ | 2026-12-26 | Cliente SSE incremental, chat con actividad en vivo, revelado progresivo, citas `[n]`, repreguntas, traza, `SourceInspector` con frase marcada y "Abrir original", errores y reintentos, historial persistido; preguntas estrella de ambos workspaces probadas en Chrome con `gemini-3.5-flash-lite` |
 | 10 | Suite de evaluación end-to-end | ✅ | 2026-12-26 | 40 casos, runner reanudable, métricas y reporte; CLI `eval`, targets `eval` y `eval-smoke`. Baseline con `gemini-3.5-flash-lite`: RBAC 100 %, grounding 100 % / 96,4 %, Hit Rate 100 %, abstención 97,5 %, hechos 100 % |
-| 11 | Dockerización completa, README y guion de demo | ✅ | 2026-12-26 | Imágenes `copiloto-api` y `copiloto-web`, perfil `full`, targets `up`, `down`, `logs` y `demo`; README final con capturas, 15 ADRs y guion. Clon limpio listo en 3 min 27 s; guion ensayado en Chrome con `gemini-3.5-flash-lite` (3 a 12 s por respuesta). **Sin cumplir:** el ensayo con el modelo de C1, por cuota (§D.2) |
+| 11 | Dockerización completa, README y guion de demo | ✅ | 2026-12-26 | Imágenes `copiloto-api` y `copiloto-web`, perfil `full`, targets `up`, `down`, `logs` y `demo`; README final con capturas, 15 ADRs y guion. Clon limpio listo en 3 min 27 s; guion ensayado en Chrome con `gemini-3.5-flash-lite` (3 a 12 s por respuesta). El modelo por defecto pasó después a `flash-lite` (§D.2) |
 
 ### D.2 Registro de desvíos respecto del plan
 
@@ -176,7 +176,8 @@
 | 10 | Criterio de `codes` de la Fase 4, reevaluado con 12 casos: vectorial, léxico y códigos empatan en Hit Rate@6 (1.00) | La ventaja del léxico en `codes` no se observa en Hit Rate. El híbrido es el mejor en el total (1.00 / 0.97, contra 0.96 / 0.92 del vectorial). |
 | 10 | **A decidir con el usuario:** en `clin-rbac-003` el agente no filtró nada, pero ofreció aranceles como si fueran honorarios y dijo que el informe "no existe" | Ajustar el prompt (`v2`) obliga a repetir el baseline. Ver el análisis en `evals/baselines/`. |
 | 11 | **Decidido:** no se ajusta el prompt por `clin-rbac-003`; se mantienen `v1` y el baseline | Decisión del usuario. El caso figura como limitación en el README y en el guion. |
-| 11 | **Criterio sin cumplir:** el ensayo del guion con `gemini-3.5-flash` (C1) en menos de 15 s por respuesta | El Free Tier dio 20 requests por día (unas 6 preguntas) y ese día respondió con 503 y demoras de casi un minuto: 4 de 5 preguntas vencieron a los 90 s. Con `flash-lite`, las 9 respondieron en 3 a 12 s. **A decidir con el usuario:** mantener C1 o pasar el valor por defecto a `flash-lite`. |
+| 11 | El ensayo del guion con `gemini-3.5-flash` (C1 en ese momento) no cumplió los 15 s por respuesta | El Free Tier dio 20 requests por día (unas 6 preguntas) y ese día respondió con 503 y demoras de casi un minuto: 4 de 5 preguntas vencieron a los 90 s. Con `flash-lite`, las 9 respondieron en 3 a 12 s. |
+| 11 | **Decidido:** C1 pasa a `gemini-3.5-flash-lite` y `LLM_RPM` a 12 por defecto; `gemini-3.5-flash` sigue disponible con `GEMINI_CHAT_MODEL` en `.env` (aprobado por el usuario) | Es el modelo del baseline y del ensayo del guion, con el que se cumple el criterio de 15 s. Con el anterior, el Free Tier alcanzaba para unas 6 preguntas por día. |
 | 11 | `GEMINI_CHAT_MODEL` y `LLM_RPM` se pueden pisar por línea de comandos en el stack dockerizado | Permite cambiar de modelo para la demo sin editar `.env`. |
 | 11 | `locate_original` (`ingestion/pipeline.py`) ubica el archivo aunque cambie la raíz de uploads | La DB guarda rutas absolutas, y el mismo volumen se ve distinto en el host y en el contenedor. Sin esto fallaban "Abrir original", el borrado y el reindexado al alternar entre los dos modos. |
 | 11 | El contenedor del API corre con el UID del host (`APP_UID` y `APP_GID`, que exporta el Makefile) y no recibe la clave del superusuario | Un UID fijo no podría escribir en `./data/uploads` si el del host es otro. |
@@ -860,12 +861,13 @@ enterprise-agentic-rag-multi-tenant/
 
 # ── Gemini ───────────────────────────────────
 GEMINI_API_KEY=
-GEMINI_CHAT_MODEL=gemini-3.5-flash
+# Con más cuota se puede usar gemini-3.5-flash (el 26/12/2026, 20 requests por día en el Free Tier)
+GEMINI_CHAT_MODEL=gemini-3.5-flash-lite
 GEMINI_EVAL_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBED_MODEL=gemini-embedding-001
 GEMINI_THINKING_BUDGET=512
 GEMINI_TEMPERATURE=0.2
-LLM_RPM=8                 # rate limit del cliente para el modelo de chat
+LLM_RPM=12                # rate limit del cliente para el modelo de chat (cuota de 15 RPM)
 EMBED_RPM=60
 EMBED_BATCH_SIZE=100
 
@@ -1519,12 +1521,12 @@ class AgentSettings(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_nested_delimiter="__", extra="ignore")
     gemini_api_key: SecretStr | None = None
-    gemini_chat_model: str = "gemini-3.5-flash"
+    gemini_chat_model: str = "gemini-3.5-flash-lite"
     gemini_eval_model: str = "gemini-3.5-flash-lite"
     gemini_embed_model: str = "gemini-embedding-001"
     gemini_thinking_budget: int = 512
     gemini_temperature: float = 0.2
-    llm_rpm: int = 8; embed_rpm: int = 60; embed_batch_size: int = 100
+    llm_rpm: int = 12; embed_rpm: int = 60; embed_batch_size: int = 100
     postgres_host: str = "localhost"; postgres_port: int = 5434
     postgres_db: str = "copiloto"; postgres_test_db: str = "copiloto_test"
     app_owner_password: SecretStr; app_api_password: SecretStr; app_worker_password: SecretStr

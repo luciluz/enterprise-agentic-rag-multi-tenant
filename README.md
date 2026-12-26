@@ -39,7 +39,7 @@ make demo               # construye las imágenes, migra la base y carga los dat
 
 Abrí `http://localhost:5173`. La API documenta sus endpoints en `http://localhost:8000/docs`. Para apagar todo, `make down`: conserva los datos.
 
-> **Cuota del Free Tier.** El 26/12/2026, `gemini-3.5-flash` (el modelo por defecto) admitía 20 requests por día: unas 6 preguntas. Para probar con más margen, poné en `.env` `GEMINI_CHAT_MODEL=gemini-3.5-flash-lite` y `LLM_RPM=12`, y corré `make up`. Las cuotas cambian: verificá la tuya en AI Studio.
+> **Modelo y cuota.** Por defecto se usa `gemini-3.5-flash-lite` con `LLM_RPM=12`, pensado para una cuota de 15 requests por minuto. Es el mismo modelo del baseline. Para usar `gemini-3.5-flash`, poné `GEMINI_CHAT_MODEL=gemini-3.5-flash` en `.env` y corré `make up`. El 26/12/2026, el Free Tier le daba solo 20 requests por día: unas 6 preguntas. Las cuotas cambian: verificá la tuya en AI Studio y ajustá `LLM_RPM`.
 
 > **Privacidad.** Google puede usar lo que se envía por el Free Tier para mejorar sus productos. Los datos de ejemplo son ficticios. **No subas documentos reales ni confidenciales.**
 
@@ -136,12 +136,12 @@ Requieren el [entorno de desarrollo](#desarrollo) y los datos cargados.
 
 ```bash
 make eval-retrieval                               # solo usa embeddings, casi todos en cache
-LLM_RPM=12 make eval-smoke                        # 8 casos
-LLM_RPM=12 make eval                              # 40 casos, unas 140 llamadas a Gemini
-LLM_RPM=12 make eval ARGS="--resume <run_id>"     # continúa si se agotó la cuota
+make eval-smoke                                   # 8 casos
+make eval                                         # 40 casos, unas 140 llamadas a Gemini
+make eval ARGS="--resume <run_id>"                # continúa si se agotó la cuota
 ```
 
-`LLM_RPM=12` corresponde a una cuota de 15 requests por minuto. El comando falla si hay una violación de permisos o si faltan casos.
+Si tu cuota es menor a 15 requests por minuto, bajá `LLM_RPM`. El comando falla si hay una violación de permisos o si faltan casos.
 
 ## Decisiones
 

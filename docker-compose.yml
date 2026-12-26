@@ -49,9 +49,9 @@ services:
       # El API no usa el superusuario: no recibe su clave.
       POSTGRES_PASSWORD: ""
       UPLOADS_DIR: /app/data/uploads
-      # Se pueden pisar por línea de comandos: LLM_RPM=12 make up
-      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash}
-      LLM_RPM: ${LLM_RPM:-8}
+      # Se pueden pisar por línea de comandos: GEMINI_CHAT_MODEL=gemini-3.5-flash make up
+      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-3.5-flash-lite}
+      LLM_RPM: ${LLM_RPM:-12}
     # La identidad es simulada (X-User-Role): los puertos se publican solo en localhost.
     ports:
       - "127.0.0.1:8000:8000"
