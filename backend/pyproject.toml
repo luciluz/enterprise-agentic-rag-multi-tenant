@@ -1,0 +1,95 @@
+[project]
+name = "copiloto"
+version = "0.1.0"
+description = "Copiloto Interno: Enterprise Agentic RAG multi-tenant sin frameworks"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "filetype>=1.2.0",
+    "google-genai>=1.20.0",
+    "markdown-it-py>=3.0.0",
+    "numpy>=2.0.0",
+    "pdfplumber>=0.11.0",
+    "pgvector>=0.3.5",
+    "psycopg[binary]>=3.2.0",
+    "psycopg-pool>=3.2.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "python-docx>=1.1.2",
+    "python-multipart>=0.0.17",
+    "pyyaml>=6.0.2",
+    "rapidfuzz>=3.10.0",
+    "typer>=0.13.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[project.scripts]
+copiloto = "copiloto.cli:app"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27.2",
+    "mypy>=1.13.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "reportlab>=4.2.5",
+    "ruff>=0.8.0",
+    "types-PyYAML>=6.0.12",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/copiloto"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "W",
+    "F",
+    "I",
+    "B",
+    "C4",
+    "UP",
+    "SIM",
+    "RUF",
+]
+ignore = [
+    "RUF001", # signos en español (¡, ¿, «, ») en strings
+    "RUF002", # signos en español en docstrings
+    "RUF003", # signos en español en comentarios
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["copiloto"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = [
+    "pgvector.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers -m 'not integration and not llm'"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = [
+    "integration: tests que requieren PostgreSQL (copiloto_test) en ejecución",
+    "llm: tests smoke en vivo contra la API de Gemini",
+]

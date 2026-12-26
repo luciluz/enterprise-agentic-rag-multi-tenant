@@ -1,0 +1,58 @@
+# Copiloto Interno — Enterprise Agentic RAG Multi-Tenant
+
+## TL;DR in English
+
+**Copiloto Interno** is a multi-tenant Enterprise Agentic RAG system built **without LLM frameworks** (hand-rolled agentic tool-calling loop over `google-genai`, hybrid retrieval with RRF in Python, and PostgreSQL 16 + `pgvector`).
+- **Defense-in-depth multi-tenant & RBAC security:** enforced in SQL and PostgreSQL **Row Level Security (RLS)** with least-privilege DB roles (`app_owner`, `app_api`, `app_worker`) — never delegated to prompts.
+- **Verifiable citations:** every factual claim maps to chunks retrieved in the active turn, validated deterministically by the backend.
+- **Stack:** Python 3.12 · FastAPI · PostgreSQL 16 (`pgvector`, FTS `es_unaccent`) · Gemini 2.5 Flash / Embedding 001 · React + TypeScript + Vite (upcoming phases).
+- **Quickstart (Phase 1):** `cp .env.example .env && make setup && make db-up && make migrate && make dev-api`.
+
+---
+
+## Descripción
+
+Copiloto Interno permite a empleados consultar manuales, políticas, contratos y procedimientos internos en lenguaje natural, garantizando aislamiento estricto por empresa (*workspace*) y control de acceso por rol (**RBAC**) desde la base de datos.
+
+> **Advertencia de privacidad:** Este proyecto está diseñado para ejecutarse localmente contra el **Free Tier de Gemini API**, donde Google puede utilizar los datos enviados para mejorar sus productos. Todos los datos incluidos son 100% ficticios. **No subas documentos reales ni confidenciales.**
+
+## Requisitos previos
+
+- Linux / macOS con **Docker** y **Docker Compose v2**
+- **Python 3.12** y [`uv`](https://docs.astral.sh/uv/)
+- **GNU Make**
+
+## Inicio rápido (Fase 1)
+
+1. Copiá las variables de entorno de ejemplo:
+   ```bash
+   cp .env.example .env
+   ```
+2. Instalá las dependencias del backend:
+   ```bash
+   make setup
+   ```
+3. Levantá PostgreSQL 16 + `pgvector` y aplicá las migraciones SQL:
+   ```bash
+   make db-up && make migrate
+   ```
+4. Iniciá el servidor FastAPI en modo desarrollo:
+   ```bash
+   make dev-api
+   ```
+5. Verificá el estado del servicio:
+   ```bash
+   curl http://localhost:8000/api/health
+   ```
+
+## Comandos principales (`Makefile`)
+
+| Comando | Descripción |
+|---|---|
+| `make setup` | Sincroniza el entorno virtual y dependencias con `uv` |
+| `make db-up` / `make db-down` | Inicia o detiene el contenedor de PostgreSQL (`127.0.0.1:5434`) |
+| `make db-reset` | Elimina el volumen de datos y recrea PostgreSQL desde cero |
+| `make migrate` | Ejecuta las migraciones SQL pendientes con verificación de checksum |
+| `make dev-api` | Levanta el backend FastAPI en `http://localhost:8000` |
+| `make check` | Ejecuta `ruff` (lint + formato), `mypy --strict` y tests unitarios offline |
+| `make test-int` | Ejecuta los tests de integración (migraciones, RLS, aislamiento y triggers) |

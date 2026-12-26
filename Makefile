@@ -1,0 +1,41 @@
+export PATH := $(HOME)/.local/bin:$(PATH)
+
+.PHONY: setup db-up db-down db-reset migrate dev-api lint format typecheck test test-int check
+
+setup:
+	cd backend && uv sync
+
+db-up:
+	docker compose up -d --wait db
+
+db-down:
+	docker compose stop db
+
+db-reset:
+	docker compose down -v
+	docker compose up -d --wait db
+
+migrate:
+	cd backend && uv run copiloto migrate
+
+dev-api:
+	cd backend && uv run uvicorn copiloto.api.app:create_app --factory --reload --port 8000
+
+lint:
+	cd backend && uv run ruff check src tests
+	cd backend && uv run ruff format --check src tests
+
+format:
+	cd backend && uv run ruff format src tests
+	cd backend && uv run ruff check --fix src tests
+
+typecheck:
+	cd backend && uv run mypy src
+
+test:
+	cd backend && uv run pytest
+
+test-int:
+	cd backend && uv run pytest -m integration
+
+check: lint typecheck test
