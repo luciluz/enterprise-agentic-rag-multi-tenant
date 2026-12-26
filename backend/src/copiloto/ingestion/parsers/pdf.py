@@ -69,18 +69,37 @@ class PdfParser:
         blocks: list[Block] = []
         with pdf:
             page_count = len(pdf.pages)
-            all_sizes: list[float] = []
-            for page in pdf.pages:
-                for ch in page.chars:
-                    if str(ch.get("text", "")).strip() and "size" in ch:
-                        all_sizes.append(float(ch["size"]))
-            median_size = statistics.median(all_sizes) if all_sizes else 0.0
+            median_size = self._median_body_size(pdf.pages)
 
             for page_idx, page in enumerate(pdf.pages):
                 page_num = page_idx + 1
                 blocks.extend(self._parse_page(page, page_num, median_size))
 
         return ParsedDocument(blocks=blocks, page_count=page_count, metadata={})
+
+    @staticmethod
+    def _median_body_size(pages: list[Any]) -> float:
+        """Mediana del tamaño de fuente fuera de tablas (o de todo el texto si solo hay tablas).
+
+        Las tablas suelen usar una fuente menor: si se incluyeran, en un PDF con muchas tablas
+        cada línea del cuerpo superaría el umbral y se clasificaría como heading.
+        """
+        body_sizes: list[float] = []
+        all_sizes: list[float] = []
+        for page in pages:
+            bboxes = [
+                (float(b[0]), float(b[1]), float(b[2]), float(b[3]))
+                for b in (tbl.bbox for tbl in page.find_tables())
+            ]
+            for ch in page.chars:
+                if not str(ch.get("text", "")).strip() or "size" not in ch:
+                    continue
+                size = float(ch["size"])
+                all_sizes.append(size)
+                if not _inside_any_bbox(ch, bboxes):
+                    body_sizes.append(size)
+        sizes = body_sizes or all_sizes
+        return statistics.median(sizes) if sizes else 0.0
 
     def _parse_page(self, page: Any, page_num: int, median_size: float) -> list[Block]:
         found_tables = page.find_tables()

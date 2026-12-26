@@ -6,7 +6,7 @@
 - **Defense-in-depth multi-tenant & RBAC security:** enforced in SQL and PostgreSQL **Row Level Security (RLS)** with least-privilege DB roles (`app_owner`, `app_api`, `app_worker`) — never delegated to prompts.
 - **Verifiable citations:** every factual claim maps to chunks retrieved in the active turn, validated deterministically by the backend.
 - **Stack:** Python 3.12 · FastAPI · PostgreSQL 16 (`pgvector`, FTS `es_unaccent`) · Gemini 2.5 Flash / Embedding 001 · React + TypeScript + Vite (upcoming phases).
-- **Quickstart (Phase 1):** `cp .env.example .env && make setup && make db-up && make migrate && make dev-api`.
+- **Quickstart (Phase 4):** `cp .env.example .env` (set `GEMINI_API_KEY`), then `make setup && make db-up && make migrate && make seed && make dev-api`.
 
 ---
 
@@ -22,7 +22,7 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 - **Python 3.12** y [`uv`](https://docs.astral.sh/uv/)
 - **GNU Make**
 
-## Inicio rápido (Fase 1)
+## Inicio rápido (Fase 4)
 
 1. Copiá las variables de entorno de ejemplo:
    ```bash
@@ -36,11 +36,15 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
    ```bash
    make db-up && make migrate
    ```
-4. Iniciá el servidor FastAPI en modo desarrollo:
+4. Completá `GEMINI_API_KEY` en `.env` y cargá los dos workspaces demo (la primera vez tarda unos minutos por el límite del Free Tier; después usa el cache):
+   ```bash
+   make seed
+   ```
+5. Iniciá el servidor FastAPI en modo desarrollo:
    ```bash
    make dev-api
    ```
-5. Verificá el estado del servicio:
+6. Verificá el estado del servicio:
    ```bash
    curl http://localhost:8000/api/health
    ```
@@ -53,6 +57,9 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 | `make db-up` / `make db-down` | Inicia o detiene el contenedor de PostgreSQL (`127.0.0.1:5434`) |
 | `make db-reset` | Elimina el volumen de datos y recrea PostgreSQL desde cero |
 | `make migrate` | Ejecuta las migraciones SQL pendientes con verificación de checksum |
+| `make seed-assets` | Regenera los PDF, DOCX, MD y TXT de `seeds/*/files/` desde sus fuentes |
+| `make seed` | Recrea los workspaces demo a través del pipeline real de ingesta |
+| `make eval-retrieval` | Compara vectorial, léxico, códigos e híbrido (Hit Rate y Recall) |
 | `make dev-api` | Levanta el backend FastAPI en `http://localhost:8000` |
 | `make check` | Ejecuta `ruff` (lint + formato), `mypy --strict` y tests unitarios offline |
 | `make test-int` | Ejecuta los tests de integración (migraciones, RLS, aislamiento y triggers) |

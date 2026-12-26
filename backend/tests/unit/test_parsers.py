@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import pytest
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
 from copiloto.domain.errors import UnsupportedMediaTypeError
 from copiloto.ingestion.blocks import BlockType
@@ -122,3 +126,28 @@ def test_detect_mime_rejects_unsupported_formats() -> None:
 
     with pytest.raises(UnsupportedMediaTypeError):
         detect_mime_type(b"\x00\x01\x02\x03binary", "enganoso.txt")
+
+
+def test_pdf_body_is_not_heading_when_tables_dominate_with_smaller_font() -> None:
+    """La fuente chica de las tablas no debe convertir las líneas del cuerpo en headings."""
+    styles = getSampleStyleSheet()
+    rows = [[f"COD-{i:03d}", f"Descripción larga del artículo {i}"] for i in range(40)]
+    table = Table(rows)
+    table.setStyle(
+        TableStyle([("GRID", (0, 0), (-1, -1), 0.5, "black"), ("FONTSIZE", (0, 0), (-1, -1), 8)])
+    )
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4).build(
+        [
+            Paragraph("1. Alcance", styles["Heading1"]),
+            Paragraph(
+                "Este párrafo del cuerpo ocupa varias líneas del documento. " * 5,
+                styles["BodyText"],
+            ),
+            table,
+        ]
+    )
+
+    parsed = get_parser(PDF_MIME).parse(buf.getvalue(), "tablas.pdf")
+    headings = [b.text for b in parsed.blocks if b.type == BlockType.HEADING]
+    assert headings == ["1. Alcance"]

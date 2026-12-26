@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -13,6 +14,8 @@ from copiloto.db.pool import DatabasePools
 from copiloto.domain.context import TenantScope
 from copiloto.domain.errors import CopilotoError, InvalidRoleError, WorkspaceNotFoundError
 from copiloto.domain.models import SearchFilters
+from copiloto.evals.cases import load_cases
+from copiloto.evals.retrieval_eval import evaluate_retrieval, render_report
 from copiloto.ingestion.pipeline import IngestionPipeline, stage_document_for_ingestion
 from copiloto.ingestion.worker import IngestionWorker
 from copiloto.llm.protocol import Embedder
@@ -22,7 +25,14 @@ from copiloto.repositories.embedding_cache import EmbeddingCacheRepository
 from copiloto.repositories.workspaces import WorkspaceRepository
 from copiloto.retrieval.embeddings import CachedEmbedder, FakeEmbedder, GeminiEmbedder
 from copiloto.retrieval.hybrid import HybridSearcher
-from copiloto.settings import MIGRATIONS_DIR, Settings
+from copiloto.services.seeding import SeedService, load_seed_workspaces
+from copiloto.settings import (
+    EVAL_CASES_DIR,
+    EVAL_REPORTS_DIR,
+    MIGRATIONS_DIR,
+    SEEDS_DIR,
+    Settings,
+)
 
 app = typer.Typer(
     name="copiloto",
@@ -296,6 +306,113 @@ def search(
                 typer.echo(f"    {snippet}")
         finally:
             await pools.close()
+
+    try:
+        asyncio.run(_run())
+    except CopilotoError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command()
+def seed(
+    reset: Annotated[
+        bool,
+        typer.Option("--reset", help="Borrar y recrear los workspaces demo."),
+    ] = False,
+    workspace: Annotated[
+        str | None,
+        typer.Option("--workspace", help="Cargar únicamente el workspace con este slug."),
+    ] = None,
+    fake_embedder: Annotated[
+        bool,
+        typer.Option(
+            "--fake-embedder",
+            help="Usar FakeEmbedder determinista sin llamar a Gemini.",
+        ),
+    ] = False,
+) -> None:
+    """Carga los workspaces demo de seeds/ usando el pipeline real de ingesta."""
+    settings = Settings()
+
+    async def _run() -> None:
+        seeds = load_seed_workspaces(SEEDS_DIR, only=workspace)
+        pools = DatabasePools.from_settings(settings)
+        await pools.open()
+        try:
+            embedder = _build_cli_embedder(
+                settings,
+                EmbeddingCacheRepository(pools.worker),
+                use_fake=fake_embedder,
+            )
+            service = SeedService(
+                pools,
+                embedder,
+                owner_dsn=settings.dsn("owner"),
+                uploads_dir=settings.resolved_uploads_dir,
+                max_upload_mb=settings.max_upload_mb,
+            )
+            results = await service.seed(seeds, reset=reset)
+        finally:
+            await pools.close()
+
+        for item in results:
+            if item.skipped:
+                typer.echo(f"{item.slug}: ya existe, sin cambios (usá --reset para recrearlo).")
+            else:
+                typer.echo(f"{item.slug}: {item.documents} documentos ready, {item.chunks} chunks.")
+        typer.echo(
+            f"Total: {sum(r.documents for r in results)} documentos, "
+            f"{sum(r.chunks for r in results)} chunks."
+        )
+
+    try:
+        asyncio.run(_run())
+    except CopilotoError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("eval-retrieval")
+def eval_retrieval(
+    top_k: Annotated[
+        int,
+        typer.Option("--top-k", min=1, max=20, help="Cantidad de fragmentos por búsqueda."),
+    ] = 6,
+    fake_embedder: Annotated[
+        bool,
+        typer.Option(
+            "--fake-embedder",
+            help="Usar FakeEmbedder (requiere haber cargado los seeds con la misma opción).",
+        ),
+    ] = False,
+) -> None:
+    """Compara vectorial, léxico, códigos e híbrido en Hit Rate y Recall (sin modelo de chat)."""
+    settings = Settings()
+
+    async def _run() -> None:
+        cases = load_cases(EVAL_CASES_DIR)
+        pools = DatabasePools.from_settings(settings)
+        await pools.open()
+        try:
+            embedder = _build_cli_embedder(
+                settings,
+                EmbeddingCacheRepository(pools.api),
+                use_fake=fake_embedder,
+            )
+            results = await evaluate_retrieval(pools.api, embedder, cases, top_k=top_k)
+        finally:
+            await pools.close()
+
+        now = datetime.now().astimezone()
+        report = render_report(
+            results, top_k=top_k, embedding_model=embedder.model_id, generated_at=now
+        )
+        EVAL_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        path = EVAL_REPORTS_DIR / f"retrieval-{now:%Y-%m-%d}.md"
+        path.write_text(report, encoding="utf-8")
+        typer.echo(report)
+        typer.echo(f"Reporte guardado en {path}")
 
     try:
         asyncio.run(_run())

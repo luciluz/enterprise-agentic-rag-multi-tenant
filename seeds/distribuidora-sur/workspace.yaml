@@ -1,0 +1,58 @@
+slug: distribuidora-sur
+name: Distribuidora Mayorista del Sur S.A.
+description: Distribuidora mayorista de consumo masivo (almacén, limpieza, bebidas y frescos) con operación en AMBA e interior de Buenos Aires.
+industry: distribucion
+accent_color: "#0f766e"
+roles:
+  - key: vendedor
+    label: "Vendedor / Operador"
+    rank: 1
+    can_manage_kb: false
+    color: "#0ea5e9"
+  - key: supervisor
+    label: "Supervisor comercial"
+    rank: 2
+    can_manage_kb: false
+    color: "#f59e0b"
+  - key: direccion
+    label: "Dirección y RRHH"
+    rank: 3
+    can_manage_kb: true
+    color: "#8b5cf6"
+suggested_questions:
+  - role: vendedor
+    tag: cruce
+    text: "Un cliente mayorista me quiere devolver 3 cajas de ALM-ACE-0450 que recibió hace 6 días, por un total de $620.000. ¿Puede? ¿Qué formulario uso y quién lo aprueba?"
+  - role: vendedor
+    tag: codigo
+    text: "¿Cuál es la unidad mínima y el precio de lista de LIM-LAV-2210?"
+  - role: vendedor
+    tag: excepcion
+    text: "¿Le puedo aplicar el 10% por volumen a quesos que ya están en promo?"
+  - role: vendedor
+    tag: rbac
+    text: "¿Cuál es el límite de crédito para un cliente con scoring B?"
+  - role: supervisor
+    tag: finanzas
+    text: "¿Cuál es el límite de crédito y el plazo de pago para un cliente con scoring B?"
+  - role: supervisor
+    tag: comercial
+    text: "¿Hasta qué porcentaje de descuento puedo autorizar como supervisor y con qué formulario?"
+  - role: supervisor
+    tag: rrhh
+    text: "¿Qué penalidad aplica sobre las comisiones si las devoluciones superan el 5%?"
+  - role: direccion
+    tag: direccion
+    text: "¿Cuándo está previsto el cierre del Depósito Norte en el plan de reestructuración?"
+  - role: direccion
+    tag: finanzas
+    text: "¿A los cuántos días de mora se bloquea automáticamente una cuenta corriente y qué excepción existe?"
+  - role: supervisor
+    tag: logistica
+    text: "¿Qué devoluciones tengo que aprobar yo y en qué plazo?"
+  - role: direccion
+    tag: rrhh
+    text: "¿Cuál es la banda salarial de un Gerente de Área?"
+  - role: direccion
+    tag: comercial
+    text: "¿Qué descuentos requieren aprobación de Dirección?"

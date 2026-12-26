@@ -1,0 +1,58 @@
+slug: clinica-san-rafael
+name: Clínica Médica San Rafael
+description: Centro médico ambulatorio y de diagnóstico de mediana complejidad con consultorios externos, guardia clínica, laboratorio e imágenes.
+industry: salud
+accent_color: "#2563eb"
+roles:
+  - key: recepcion
+    label: "Recepción / Administración"
+    rank: 1
+    can_manage_kb: false
+    color: "#0ea5e9"
+  - key: profesional
+    label: "Médicos y Enfermería"
+    rank: 2
+    can_manage_kb: false
+    color: "#10b981"
+  - key: direccion_rrhh
+    label: "Dirección médica y RRHH"
+    rank: 3
+    can_manage_kb: true
+    color: "#8b5cf6"
+suggested_questions:
+  - role: recepcion
+    tag: cruce
+    text: "Un paciente de SaludPlus 310 necesita una ECO-210. ¿Necesita autorización previa, cuánto paga de copago y qué preparación tiene que hacer?"
+  - role: recepcion
+    tag: excepcion
+    text: "Llegó una paciente de 83 años 25 minutos tarde a su turno. ¿La atendemos?"
+  - role: recepcion
+    tag: urgencia
+    text: "Entra una urgencia de un afiliado a Prevenir Integral sin autorización previa, ¿qué hago?"
+  - role: recepcion
+    tag: rbac
+    text: "¿Cuánto se paga una guardia médica de fin de semana?"
+  - role: profesional
+    tag: bioseguridad
+    text: "Tuve un accidente cortopunzante en enfermería: ¿qué pasos debo seguir, en qué plazo y qué formulario completo?"
+  - role: profesional
+    tag: legal
+    text: "Un familiar llama por teléfono pidiendo el resultado de laboratorio e historia clínica de un paciente, ¿se lo puedo informar?"
+  - role: profesional
+    tag: abstencion
+    text: "¿La clínica hace resonancias magnéticas?"
+  - role: direccion_rrhh
+    tag: rrhh
+    text: "¿Cuánto se abona la guardia médica activa de 24 horas en fin de semana y en feriado?"
+  - role: direccion_rrhh
+    tag: auditoria
+    text: "¿Qué desvíos principales detectó el informe confidencial de auditoría de honorarios?"
+  - role: profesional
+    tag: codigo
+    text: "¿Qué preparación necesita un paciente para una ECO-210?"
+  - role: direccion_rrhh
+    tag: reemplazos
+    text: "¿Qué suplemento se paga por un reemplazo urgente de guardia?"
+  - role: direccion_rrhh
+    tag: legal
+    text: "¿En qué plazo se entrega la copia de una historia clínica y con qué formulario se pide?"

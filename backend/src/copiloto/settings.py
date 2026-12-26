@@ -13,6 +13,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS_DIR = BACKEND_ROOT / "migrations"
+SEEDS_DIR = REPO_ROOT / "seeds"
+EVAL_CASES_DIR = REPO_ROOT / "evals" / "cases"
+EVAL_REPORTS_DIR = REPO_ROOT / "evals" / "reports"
 
 DbRole = Literal["owner", "api", "worker"]
 

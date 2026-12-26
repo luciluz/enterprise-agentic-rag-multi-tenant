@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from uuid import UUID
 
+import psycopg
+from psycopg.types.json import Jsonb
+
 from copiloto.db.pool import AsyncPool
+from copiloto.domain.errors import DuplicateWorkspaceError
 from copiloto.domain.models import RoleRecord, WorkspaceRecord
 
 
@@ -13,6 +18,63 @@ class WorkspaceRepository:
 
     def __init__(self, pool: AsyncPool) -> None:
         self._pool = pool
+
+    async def create(
+        self,
+        *,
+        slug: str,
+        name: str,
+        description: str,
+        industry: str,
+        accent_color: str,
+        suggested_questions: Sequence[dict[str, str]],
+        roles: Sequence[tuple[str, str, int, bool, str]],
+        is_demo: bool,
+    ) -> WorkspaceRecord:
+        """Inserta un workspace y sus roles (key, label, rank, can_manage_kb, color) juntos."""
+        try:
+            async with self._pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO workspaces (
+                      slug, name, description, industry, accent_color,
+                      suggested_questions, is_demo
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (
+                        slug,
+                        name,
+                        description,
+                        industry,
+                        accent_color,
+                        Jsonb(list(suggested_questions)),
+                        is_demo,
+                    ),
+                )
+                row = await cur.fetchone()
+                assert row is not None
+                workspace_id: UUID = row[0]
+                await cur.executemany(
+                    """
+                    INSERT INTO workspace_roles (
+                      workspace_id, key, label, rank, can_manage_kb, color
+                    ) VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    [(workspace_id, *role) for role in roles],
+                )
+        except psycopg.errors.UniqueViolation as exc:
+            raise DuplicateWorkspaceError(f"Ya existe el workspace '{slug}'.") from exc
+
+        return WorkspaceRecord(
+            id=workspace_id,
+            slug=slug,
+            name=name,
+            description=description,
+            industry=industry,
+            accent_color=accent_color,
+            is_demo=is_demo,
+        )
 
     async def get_by_slug(self, slug: str) -> WorkspaceRecord | None:
         """Busca un workspace por su slug único."""

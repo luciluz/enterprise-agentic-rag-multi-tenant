@@ -103,7 +103,7 @@
 | 1 | Cimientos, infraestructura y esquema seguro | ✅ | 2026-12-26 | Monorepo, Postgres 16 + pgvector 0.8.1, RLS, migraciones, `/api/health` y tests |
 | 2 | Ingesta estructurada y embeddings | ✅ | 2026-12-26 | Parsers PDF/DOCX/MD/TXT, chunker, códigos, embeddings cacheados, cola `SKIP LOCKED` y CLI `ingest` |
 | 3 | Búsqueda híbrida y repositorio seguro | ✅ | 2026-12-26 | `HybridSearcher` (vector + FTS `es_unaccent` + códigos con RRF), vecinos/sección y CLI `search --explain` |
-| 4 | Workspaces semilla y ablación de retrieval | ⏳ pendiente | | |
+| 4 | Workspaces semilla y ablación de retrieval | ✅ | 2026-12-26 | 2 workspaces, 16 documentos y 283 chunks por el pipeline real; 18 casos estrella; híbrido con Hit Rate@6 = 1.00 y Recall@6 = 0.97 (vectorial 0.92 / 0.86) |
 | 5 | Cliente LLM resiliente | ⏳ pendiente | | |
 | 6 | Loop agéntico, tools y guardrails | ⏳ pendiente | | |
 | 7 | API FastAPI (REST + SSE) | ⏳ pendiente | | |
@@ -118,6 +118,11 @@
 |---|---|---|
 | 1 | Función SQL `build_chunk_tsv(...) IMMUTABLE` para la columna generada `chunks.tsv` en `002_core.sql` | En PostgreSQL 16 `array_to_string(anyarray, text)` y la conversión de literal a `regconfig` son `STABLE`; envolver `text[]` y los `regconfig` calificados por esquema (`public.es_unaccent`, `pg_catalog.simple`) permite mantener `tsv` como `GENERATED ALWAYS AS (...) STORED`. |
 | 1 | `sync_chunk_permissions()` declarada `SECURITY DEFINER` con `SET search_path = public` en `002_core.sql` | Según lo previsto en la nota de §2.2 y §9 Fase 1, `app_api` solo tiene `SELECT` sobre `chunks`; `SECURITY DEFINER` (owner `app_owner`) propaga cambios de `allowed_roles` y `category` sin abrir permisos ni políticas `UPDATE` en `chunks` para `app_api`. |
+| 4 | Corrección en `ingestion/parsers/pdf.py` (Fase 2): la mediana de tamaño de fuente se calcula fuera de las tablas | En PDFs con muchas tablas de fuente menor, cada línea del cuerpo se clasificaba como heading y generaba chunks de una sola línea. |
+| 4 | `retrieval/__init__.py` ya no reexporta símbolos; se importa desde cada módulo | Había un ciclo latente `repositories.chunks` ↔ `retrieval.hybrid` que rompía el CLI según el orden de imports. Lo cubre `test_imports.py`. |
+| 4 | Módulo adicional `services/seeding.py`; `seed --reset` borra los workspaces demo con `app_owner` | La orquestación del seed no tenía lugar en §3.1, y `app_api` no tiene `DELETE` sobre `workspaces` (§2.3). Se niega a borrar workspaces con `is_demo=false`. |
+| 4 | `pol-comercial-2026` tiene 3 páginas (preveía 4) y `catalogo-skus-2026` tiene 4 (preveía 3) | Resultado de la paginación real; no afecta anclas ni citas. |
+| 4 | Criterio "léxico/código superior al vectorial en `codes`" cumplido solo en parte | Sobre 4 casos, los tres canales empatan en Hit Rate@6 (1.00); en Recall@6 el léxico supera al vectorial (0.92 contra 0.83) y el de códigos lo iguala (0.83). Reevaluar con los casos de la Fase 10. |
 
 ---
 

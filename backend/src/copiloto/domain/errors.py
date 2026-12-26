@@ -19,6 +19,18 @@ class WorkspaceNotFoundError(CopilotoError):
     """El workspace solicitado no existe."""
 
 
+class DuplicateWorkspaceError(CopilotoError):
+    """Ya existe un workspace con el mismo slug."""
+
+
+class SeedError(CopilotoError):
+    """Los archivos de seed son inválidos o la carga no terminó correctamente."""
+
+
+class EvalConfigError(CopilotoError):
+    """Los casos de evaluación son inválidos o no coinciden con los datos cargados."""
+
+
 class InvalidRoleError(CopilotoError):
     """Uno o más roles no existen dentro del workspace indicado."""
 

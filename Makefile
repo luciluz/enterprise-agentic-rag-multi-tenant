@@ -1,6 +1,7 @@
 export PATH := $(HOME)/.local/bin:$(PATH)
 
-.PHONY: setup db-up db-down db-reset migrate dev-api lint format typecheck test test-int check
+.PHONY: setup db-up db-down db-reset migrate dev-api lint format typecheck test test-int check \
+	seed-assets seed eval-retrieval
 
 setup:
 	cd backend && uv sync
@@ -39,3 +40,12 @@ test-int:
 	cd backend && uv run pytest -m integration
 
 check: lint typecheck test
+
+seed-assets:
+	cd backend && uv run python ../seeds/build_assets.py
+
+seed:
+	cd backend && uv run copiloto seed --reset
+
+eval-retrieval:
+	cd backend && uv run copiloto eval-retrieval
