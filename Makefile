@@ -1,7 +1,13 @@
 export PATH := $(HOME)/.local/bin:$(PATH)
 
 .PHONY: setup db-up db-down db-reset migrate dev-api dev-web lint format typecheck test test-int test-llm check check-web \
-	seed-assets seed eval-retrieval eval eval-smoke
+	seed-assets seed eval-retrieval eval eval-smoke \
+	up down logs demo
+
+COMPOSE_FULL := docker compose --profile full
+# El contenedor del API escribe en ./data/uploads con el usuario del host.
+export APP_UID := $(shell id -u)
+export APP_GID := $(shell id -g)
 
 setup:
 	cd backend && uv sync
@@ -14,7 +20,7 @@ db-down:
 	docker compose stop db
 
 db-reset:
-	docker compose down -v
+	$(COMPOSE_FULL) down -v
 	docker compose up -d --wait db
 
 migrate:
@@ -70,3 +76,23 @@ eval:
 
 eval-smoke:
 	cd backend && uv run copiloto eval --sleep 6 --ids $(SMOKE_CASES) $(ARGS)
+
+# ── Stack dockerizado completo (db + api + web) ──
+up:
+	@mkdir -p data/uploads
+	$(COMPOSE_FULL) up -d --build --wait
+
+# Conserva los datos; para borrarlos: make db-reset
+down:
+	$(COMPOSE_FULL) down
+
+logs:
+	$(COMPOSE_FULL) logs -f --tail=100
+
+demo:
+	@grep -qE '^GEMINI_API_KEY=[^[:space:]#]' .env 2>/dev/null || \
+		{ echo "Falta GEMINI_API_KEY en .env (cp .env.example .env y completala)."; exit 1; }
+	@$(MAKE) --no-print-directory up
+	$(COMPOSE_FULL) exec -T api copiloto seed --reset
+	@echo ""
+	@echo "Copiloto Interno está listo: http://localhost:5173"

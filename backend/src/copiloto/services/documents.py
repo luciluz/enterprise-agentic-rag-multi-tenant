@@ -12,7 +12,11 @@ from copiloto.db.pool import AsyncPool
 from copiloto.domain.context import RequestContext
 from copiloto.domain.errors import DocumentNotFoundError, PermissionDeniedError
 from copiloto.domain.models import DocumentRecord, RetrievedChunk
-from copiloto.ingestion.pipeline import resolve_allowed_roles, stage_document_for_ingestion
+from copiloto.ingestion.pipeline import (
+    locate_original,
+    resolve_allowed_roles,
+    stage_document_for_ingestion,
+)
 from copiloto.repositories.chunks import ChunkRepository
 from copiloto.repositories.documents import DocumentRepository
 from copiloto.repositories.workspaces import WorkspaceRepository
@@ -119,7 +123,7 @@ class DocumentService:
         require_kb_admin(ctx)
         storage_path = await self._documents.delete(ctx.scope, document_id)
         try:
-            Path(storage_path).unlink(missing_ok=True)
+            locate_original(storage_path, self._uploads_dir).unlink(missing_ok=True)
         except OSError:
             logger.exception("No se pudo borrar el archivo del documento %s", document_id)
 
@@ -134,7 +138,7 @@ class DocumentService:
     ) -> tuple[DocumentRecord, Path]:
         """Devuelve el documento y la ruta de su archivo original."""
         document = await self._get(ctx, document_id)
-        path = Path(document.storage_path)
+        path = locate_original(document.storage_path, self._uploads_dir)
         if not path.is_file():
             logger.error("Falta en disco el archivo del documento %s", document_id)
             raise DocumentNotFoundError(f"El archivo del documento {document_id} no existe.")

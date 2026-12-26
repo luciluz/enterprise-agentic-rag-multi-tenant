@@ -149,6 +149,18 @@ async def stage_document_for_ingestion(
         raise
 
 
+def locate_original(storage_path: str, uploads_dir: Path | None) -> Path:
+    """Ubica el archivo original aunque la raíz de uploads haya cambiado.
+
+    La DB guarda la ruta absoluta del proceso que lo subió, y el mismo volumen se ve como
+    ``./data/uploads`` en el host y ``/app/data/uploads`` en el contenedor.
+    """
+    path = Path(storage_path)
+    if uploads_dir is None or path.exists():
+        return path
+    return uploads_dir / path.parent.name / path.name
+
+
 @dataclass(frozen=True, slots=True)
 class _PreparedDocument:
     content_md: str
@@ -175,14 +187,6 @@ class IngestionPipeline:
         self._base_dir = base_dir
         self._docs = DocumentRepository(worker_pool, worker_pool)
         self._chunks = ChunkRepository(worker_pool, worker_pool)
-
-    def _resolve_storage_path(self, raw_path: str) -> Path:
-        path = Path(raw_path)
-        if path.is_absolute() or self._base_dir is None:
-            return path
-        if path.exists():
-            return path
-        return self._base_dir / path
 
     async def process(self, document_id: UUID, workspace_id: UUID) -> IngestionResult:
         """Ejecuta el pipeline completo sobre un documento de forma idempotente."""
@@ -218,7 +222,7 @@ class IngestionPipeline:
         )
 
     def _prepare(self, doc: DocumentRecord) -> _PreparedDocument:
-        file_path = self._resolve_storage_path(doc.storage_path)
+        file_path = locate_original(doc.storage_path, self._base_dir)
         try:
             raw_bytes = file_path.read_bytes()
         except OSError as exc:

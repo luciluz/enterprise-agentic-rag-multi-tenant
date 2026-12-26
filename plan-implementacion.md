@@ -110,7 +110,7 @@
 | 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ✅ | 2026-12-26 | `frontend/` (Vite 8, React 18, TS 6 strict, Tailwind v4), shell con selector de workspace y rol, conversaciones, base de conocimiento (subida, permisos, reindexado, borrado), modo oscuro y `ChatView` placeholder; recorrido probado en Chrome contra la API real |
 | 9 | Frontend II: chat, citas, traza e inspector | ✅ | 2026-12-26 | Cliente SSE incremental, chat con actividad en vivo, revelado progresivo, citas `[n]`, repreguntas, traza, `SourceInspector` con frase marcada y "Abrir original", errores y reintentos, historial persistido; preguntas estrella de ambos workspaces probadas en Chrome con `gemini-3.5-flash-lite` |
 | 10 | Suite de evaluación end-to-end | ✅ | 2026-12-26 | 40 casos, runner reanudable, métricas y reporte; CLI `eval`, targets `eval` y `eval-smoke`. Baseline con `gemini-3.5-flash-lite`: RBAC 100 %, grounding 100 % / 96,4 %, Hit Rate 100 %, abstención 97,5 %, hechos 100 % |
-| 11 | Dockerización completa, README y guion de demo | ⏳ pendiente | | |
+| 11 | Dockerización completa, README y guion de demo | ✅ | 2026-12-26 | Imágenes `copiloto-api` y `copiloto-web`, perfil `full`, targets `up`, `down`, `logs` y `demo`; README final con capturas, 15 ADRs y guion. Clon limpio listo en 3 min 27 s; guion ensayado en Chrome con `gemini-3.5-flash-lite` (3 a 12 s por respuesta). **Sin cumplir:** el ensayo con el modelo de C1, por cuota (§D.2) |
 
 ### D.2 Registro de desvíos respecto del plan
 
@@ -175,6 +175,15 @@
 | 10 | Dos commits: el código y, después, el baseline | El reporte apunta a un commit reproducible. |
 | 10 | Criterio de `codes` de la Fase 4, reevaluado con 12 casos: vectorial, léxico y códigos empatan en Hit Rate@6 (1.00) | La ventaja del léxico en `codes` no se observa en Hit Rate. El híbrido es el mejor en el total (1.00 / 0.97, contra 0.96 / 0.92 del vectorial). |
 | 10 | **A decidir con el usuario:** en `clin-rbac-003` el agente no filtró nada, pero ofreció aranceles como si fueran honorarios y dijo que el informe "no existe" | Ajustar el prompt (`v2`) obliga a repetir el baseline. Ver el análisis en `evals/baselines/`. |
+| 11 | **Decidido:** no se ajusta el prompt por `clin-rbac-003`; se mantienen `v1` y el baseline | Decisión del usuario. El caso figura como limitación en el README y en el guion. |
+| 11 | **Criterio sin cumplir:** el ensayo del guion con `gemini-3.5-flash` (C1) en menos de 15 s por respuesta | El Free Tier dio 20 requests por día (unas 6 preguntas) y ese día respondió con 503 y demoras de casi un minuto: 4 de 5 preguntas vencieron a los 90 s. Con `flash-lite`, las 9 respondieron en 3 a 12 s. **A decidir con el usuario:** mantener C1 o pasar el valor por defecto a `flash-lite`. |
+| 11 | `GEMINI_CHAT_MODEL` y `LLM_RPM` se pueden pisar por línea de comandos en el stack dockerizado | Permite cambiar de modelo para la demo sin editar `.env`. |
+| 11 | `locate_original` (`ingestion/pipeline.py`) ubica el archivo aunque cambie la raíz de uploads | La DB guarda rutas absolutas, y el mismo volumen se ve distinto en el host y en el contenedor. Sin esto fallaban "Abrir original", el borrado y el reindexado al alternar entre los dos modos. |
+| 11 | El contenedor del API corre con el UID del host (`APP_UID` y `APP_GID`, que exporta el Makefile) y no recibe la clave del superusuario | Un UID fijo no podría escribir en `./data/uploads` si el del host es otro. |
+| 11 | El contexto de build es la raíz del repo, con un `.dockerignore` que solo admite lo necesario | Las imágenes usan `seeds/` e `infra/nginx/`. `.env` no puede terminar en una capa. |
+| 11 | nginx resuelve `api` en cada pedido (`resolver` y una variable en `proxy_pass`) | Si se recrea el contenedor del API con otra IP, nginx seguiría usando la anterior y respondería 502. |
+| 11 | `make up` agrega `--wait`; `db-reset` apaga también `api` y `web`; los puertos se publican solo en `127.0.0.1` | `demo` necesita el API listo para cargar los datos, y la identidad es simulada (C10). |
+| 11 | `make eval-smoke` dio 88,9 % en citas semánticas (objetivo ≥ 90 %), con código de salida 0 | Es 1 cita de 9, en `dist-cross-001`, con la misma observación que ya tiene el baseline. Permisos, abstención y hechos dieron 100 %. |
 
 ---
 

@@ -1,0 +1,20 @@
+# El contexto es la raíz del repo: se ignora todo y se admite solo lo que usan las imágenes.
+# Así `.env`, `data/` y `.git` no pueden terminar en una capa.
+*
+
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/src
+!backend/migrations
+!seeds
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src
+!infra/nginx
+
+**/__pycache__
+**/*.py[cod]
+frontend/src/__tests__
