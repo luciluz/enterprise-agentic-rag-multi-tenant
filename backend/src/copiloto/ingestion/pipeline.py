@@ -1,0 +1,226 @@
+"""Orquestador del pipeline de ingesta: parseo, normalización, chunking, embeddings y escritura."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import psycopg
+
+from copiloto.db.pool import AsyncPool
+from copiloto.domain.context import TenantScope
+from copiloto.domain.errors import (
+    DocumentNotFoundError,
+    DocumentParseError,
+    InvalidRoleError,
+    PayloadTooLargeError,
+)
+from copiloto.domain.models import DocumentRecord
+from copiloto.ingestion.chunker import StructureAwareChunker
+from copiloto.ingestion.normalizer import normalize_document
+from copiloto.ingestion.outline import build_outline, deterministic_summary
+from copiloto.ingestion.parsers.base import detect_mime_type, get_parser
+from copiloto.llm.protocol import Embedder
+from copiloto.repositories.chunks import ChunkRepository
+from copiloto.repositories.documents import DocumentRepository
+from copiloto.repositories.workspaces import WorkspaceRepository
+
+
+@dataclass(frozen=True, slots=True)
+class IngestionResult:
+    """Resumen devuelto al completar el procesamiento de un documento."""
+
+    document_id: UUID
+    workspace_id: UUID
+    chunk_count: int
+    page_count: int | None
+
+
+def slugify(value: str) -> str:
+    """Convierte un título o nombre de archivo en un slug ASCII limpio."""
+    decomposed = unicodedata.normalize("NFKD", value.lower())
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_only).strip("-")
+    return slug[:64].rstrip("-") or "documento"
+
+
+def _extension_for_mime(mime_type: str, original_filename: str) -> str:
+    suffix = Path(original_filename).suffix.lower()
+    if suffix in {".pdf", ".docx", ".md", ".markdown", ".txt"}:
+        return ".md" if suffix == ".markdown" else suffix
+    mapping = {
+        "application/pdf": ".pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+        "text/markdown": ".md",
+        "text/plain": ".txt",
+    }
+    return mapping.get(mime_type, ".bin")
+
+
+async def stage_document_for_ingestion(
+    *,
+    api_pool: AsyncPool,
+    workspace_id: UUID,
+    actor_role: str,
+    filename: str,
+    data: bytes,
+    category: str,
+    requested_roles: Sequence[str],
+    uploads_dir: Path,
+    max_upload_mb: int = 20,
+    title: str | None = None,
+    slug: str | None = None,
+    confidentiality: str = "internal",
+    summary: str = "",
+) -> tuple[DocumentRecord, int]:
+    """Valida el archivo, lo guarda en disco, agrega los roles admin y encola su ingestion_job."""
+    max_bytes = max_upload_mb * 1024 * 1024
+    if len(data) > max_bytes:
+        raise PayloadTooLargeError(f"El archivo supera el máximo permitido de {max_upload_mb} MB.")
+
+    mime_type = detect_mime_type(data, filename)
+    file_sha256 = hashlib.sha256(data).hexdigest()
+
+    ws_repo = WorkspaceRepository(api_pool)
+    defined_roles = await ws_repo.list_roles(workspace_id)
+    valid_keys = {r.key for r in defined_roles}
+    admin_keys = [r.key for r in defined_roles if r.can_manage_kb]
+
+    if actor_role not in valid_keys:
+        raise InvalidRoleError(f"El rol '{actor_role}' no existe en el workspace.")
+
+    unknown = [r for r in requested_roles if r not in valid_keys]
+    if unknown:
+        raise InvalidRoleError(f"Roles inexistentes en el workspace: {', '.join(unknown)}")
+
+    # Regla §2.3: los roles con can_manage_kb siempre se incluyen en allowed_roles
+    merged_roles = list(dict.fromkeys([*requested_roles, *admin_keys]))
+    if not merged_roles:
+        raise InvalidRoleError("El documento debe tener al menos un rol permitido.")
+
+    resolved_title = (title or Path(filename).stem).strip() or Path(filename).name
+    base_slug = slugify(slug or resolved_title)
+
+    document_id = uuid4()
+    ext = _extension_for_mime(mime_type, filename)
+    target_dir = uploads_dir / str(workspace_id)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_path = target_dir / f"{document_id}{ext}"
+    target_path.write_bytes(data)
+
+    doc_repo = DocumentRepository(api_pool)
+    scope = TenantScope(workspace_id=workspace_id, role=actor_role)
+
+    candidate_slug = base_slug
+    attempt = 1
+    try:
+        while True:
+            try:
+                return await doc_repo.create_with_job(
+                    scope,
+                    document_id=document_id,
+                    slug=candidate_slug,
+                    title=resolved_title,
+                    category=category.strip(),
+                    allowed_roles=merged_roles,
+                    confidentiality=confidentiality,
+                    source_filename=filename,
+                    mime_type=mime_type,
+                    file_sha256=file_sha256,
+                    storage_path=str(target_path),
+                    summary=summary,
+                )
+            except psycopg.errors.UniqueViolation as exc:
+                constraint = exc.diag.constraint_name or ""
+                if "slug" in constraint and attempt < 50:
+                    attempt += 1
+                    candidate_slug = f"{base_slug}-{attempt}"
+                    continue
+                raise
+    except Exception:
+        target_path.unlink(missing_ok=True)
+        raise
+
+
+class IngestionPipeline:
+    """Procesa un documento almacenado hasta dejar sus chunks vectorizados y estado ready."""
+
+    def __init__(
+        self,
+        worker_pool: AsyncPool,
+        embedder: Embedder,
+        *,
+        chunker: StructureAwareChunker | None = None,
+        base_dir: Path | None = None,
+    ) -> None:
+        self._worker_pool = worker_pool
+        self._embedder = embedder
+        self._chunker = chunker or StructureAwareChunker()
+        self._base_dir = base_dir
+        self._docs = DocumentRepository(worker_pool, worker_pool)
+        self._chunks = ChunkRepository(worker_pool, worker_pool)
+
+    def _resolve_storage_path(self, raw_path: str) -> Path:
+        path = Path(raw_path)
+        if path.is_absolute() or self._base_dir is None:
+            return path
+        if path.exists():
+            return path
+        return self._base_dir / path
+
+    async def process(self, document_id: UUID, workspace_id: UUID) -> IngestionResult:
+        """Ejecuta el pipeline completo sobre un documento de forma idempotente."""
+        doc = await self._docs.get_for_worker(workspace_id, document_id)
+        if doc is None:
+            raise DocumentNotFoundError(
+                f"Documento {document_id} no encontrado en el workspace {workspace_id}"
+            )
+
+        await self._docs.mark_processing(workspace_id, document_id)
+
+        file_path = self._resolve_storage_path(doc.storage_path)
+        try:
+            raw_bytes = file_path.read_bytes()
+        except OSError as exc:
+            raise DocumentParseError(
+                f"No se pudo leer el archivo almacenado en '{file_path}': {exc}"
+            ) from exc
+
+        parser = get_parser(doc.mime_type)
+        parsed = parser.parse(raw_bytes, doc.source_filename)
+        normalized = normalize_document(parsed)
+
+        outline = build_outline(normalized)
+        summary = doc.summary.strip() or deterministic_summary(normalized)
+        content_md, drafts = self._chunker.chunk(normalized, doc.title)
+
+        if not drafts:
+            raise DocumentParseError("El documento no contiene contenido textual indexable.")
+
+        vectors = await self._embedder.embed_documents([d.embed_text for d in drafts])
+
+        chunk_count = await self._chunks.replace_for_document_and_mark_ready(
+            workspace_id=workspace_id,
+            document_id=document_id,
+            allowed_roles=doc.allowed_roles,
+            category=doc.category,
+            content_md=content_md,
+            page_count=normalized.page_count,
+            summary=summary,
+            outline=outline,
+            drafts=drafts,
+            embeddings=vectors,
+            embedding_model=self._embedder.model_id,
+        )
+
+        return IngestionResult(
+            document_id=document_id,
+            workspace_id=workspace_id,
+            chunk_count=chunk_count,
+            page_count=normalized.page_count,
+        )

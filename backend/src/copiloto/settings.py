@@ -137,6 +137,13 @@ class Settings(BaseSettings):
         """Indica si hay una clave de API de Gemini configurada."""
         return bool(self.gemini_api_key and self.gemini_api_key.get_secret_value().strip())
 
+    @property
+    def resolved_uploads_dir(self) -> Path:
+        """Devuelve el directorio de uploads resuelto respecto de la raíz del repositorio."""
+        if self.uploads_dir.is_absolute():
+            return self.uploads_dir
+        return REPO_ROOT / self.uploads_dir
+
     def dsn(self, role: DbRole, *, test: bool = False) -> str:
         """Construye la URI de conexión PostgreSQL para el rol indicado."""
         credentials: dict[DbRole, tuple[str, SecretStr]] = {

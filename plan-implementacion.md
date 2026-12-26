@@ -101,7 +101,7 @@
 |---|---|---|---|---|
 | 0 | Plan de arquitectura | ✅ | 2026-12-26 | Plan v2 aprobado |
 | 1 | Cimientos, infraestructura y esquema seguro | ✅ | 2026-12-26 | Monorepo, Postgres 16 + pgvector 0.8.1, RLS, migraciones, `/api/health` y tests |
-| 2 | Ingesta estructurada y embeddings | ⏳ pendiente | | |
+| 2 | Ingesta estructurada y embeddings | ✅ | 2026-12-26 | Parsers PDF/DOCX/MD/TXT, chunker, códigos, embeddings cacheados, cola `SKIP LOCKED` y CLI `ingest` |
 | 3 | Búsqueda híbrida y repositorio seguro | ⏳ pendiente | | |
 | 4 | Workspaces semilla y ablación de retrieval | ⏳ pendiente | | |
 | 5 | Cliente LLM resiliente | ⏳ pendiente | | |

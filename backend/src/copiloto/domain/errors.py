@@ -13,3 +13,31 @@ class MigrationError(CopilotoError):
 
 class MigrationChecksumError(MigrationError):
     """El checksum de una migración ya aplicada difiere del archivo actual."""
+
+
+class WorkspaceNotFoundError(CopilotoError):
+    """El workspace solicitado no existe."""
+
+
+class InvalidRoleError(CopilotoError):
+    """Uno o más roles no existen dentro del workspace indicado."""
+
+
+class DocumentNotFoundError(CopilotoError):
+    """El documento solicitado no existe o no es visible en el scope actual."""
+
+
+class DuplicateDocumentError(CopilotoError):
+    """Ya existe un documento con el mismo hash SHA-256 en el workspace."""
+
+
+class UnsupportedMediaTypeError(CopilotoError):
+    """El tipo MIME o formato del archivo no está soportado para ingesta."""
+
+
+class PayloadTooLargeError(CopilotoError):
+    """El archivo supera el límite de tamaño configurado."""
+
+
+class DocumentParseError(CopilotoError):
+    """Fallo al extraer bloques estructurados del archivo fuente."""

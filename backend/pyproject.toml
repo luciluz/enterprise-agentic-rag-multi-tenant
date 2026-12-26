@@ -80,6 +80,9 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = [
     "pgvector.*",
+    "pdfplumber.*",
+    "docx.*",
+    "filetype.*",
 ]
 ignore_missing_imports = true
 
