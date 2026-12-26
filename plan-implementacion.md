@@ -107,7 +107,7 @@
 | 5 | Cliente LLM resiliente | ✅ | 2026-12-26 | `GeminiClient`, `RetryingLLMClient`, `build_llm`, `FakeLLM` y `make test-llm`; smoke en vivo 3/3 (chat, eval y embeddings) |
 | 6 | Loop agéntico, tools y guardrails | ✅ | 2026-12-26 | 4 tools, `ToolRegistry`, `AgentRunner`, `LoopGuard`, memoria, `GroundingValidator`, `SourceResolver` y CLI `ask`; `test_agent_security.py` con Postgres real; preguntas estrella probadas en vivo con `gemini-3.5-flash-lite` |
 | 7 | API FastAPI (REST + SSE) | ✅ | 2026-12-26 | Todos los endpoints de la §6, `ChatService` por SSE con cancelación al desconectar, uploads con ingesta en segundo plano, conversaciones por rol y logs JSON; `test_chat_e2e.py` con Postgres real; SSE probado con `curl -N` y `gemini-3.5-flash-lite` |
-| 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ⏳ pendiente | | |
+| 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ✅ | 2026-12-26 | `frontend/` (Vite 8, React 18, TS 6 strict, Tailwind v4), shell con selector de workspace y rol, conversaciones, base de conocimiento (subida, permisos, reindexado, borrado), modo oscuro y `ChatView` placeholder; recorrido probado en Chrome contra la API real |
 | 9 | Frontend II: chat, citas, traza e inspector | ⏳ pendiente | | |
 | 10 | Suite de evaluación end-to-end | ⏳ pendiente | | |
 | 11 | Dockerización completa, README y guion de demo | ⏳ pendiente | | |
@@ -148,6 +148,13 @@
 | 7 | Módulos adicionales: `aio.py` (`iter_with_idle`), `build_embedder` en `retrieval/embeddings.py` y `test_chat_service.py` | El heartbeat y el sondeo de desconexión comparten la misma espera, y el CLI y el API construyen igual el embedder. |
 | 7 | **A tener en cuenta en la Fase 9:** "Abrir original" no puede ser un link directo a `/file` | El navegador no envía `X-User-Role` al abrir una pestaña. El front debe pedir el archivo con `fetch` y abrir el `blob:` (con `#page=N` para PDF). |
 | 7 | **Limitación conocida:** quitarle un documento a un rol no reescribe sus conversaciones anteriores, que conservan la respuesta y el snippet ya mostrados | Las búsquedas, el visor y el archivo sí responden de inmediato con los permisos nuevos. |
+| 8 | **El vendedor de la Distribuidora ve 5 de 8 documentos, no 6** (supervisor: 7). Los seeds respetan la tabla de §4.1; el número de §7 y de la verificación de la Fase 8 está mal | Hay tres documentos restringidos para `vendedor`: crédito y cobranzas, escala de comisiones y plan de reestructuración. |
+| 8 | El toast de cambio de rol dice "N documentos disponibles", sin el total ("de 8") | La API solo informa los documentos visibles para el rol. Dar el total requiere un cambio de backend y revela cuántos documentos restringidos hay. |
+| 8 | Componentes de `components/ui` escritos a mano al estilo shadcn/ui (con `components.json` y alias `@/`), sin correr su CLI | Las plantillas actuales del CLI apuntan a React 19 (`ref` como prop); con React 18 (§7) los `asChild` de Radix necesitan `forwardRef`. |
+| 8 | Versiones: TypeScript 6.0 (no 7), jsdom 27, Vitest 4; Node `^20.19 \|\| >=22.12` | `typescript-eslint` no soporta TypeScript 7 y las versiones más nuevas de jsdom exigen Node 22.22+. En Node 25 los tests desactivan su `localStorage` experimental. |
+| 8 | El combobox de categoría es un `input` con `datalist`; se suman `lib/roles.ts`, `ConversationList`, `KnowledgeSummary` y campos compartidos en `knowledge/` | Cubren lo pedido sin otra dependencia; la subida y la edición de permisos comparten los mismos campos. |
+| 8 | La consulta de documentos no usa `AbortSignal` | El toast y la tabla comparten la consulta; al remontarse la vista se cancelaba y el toast salía sin conteo. Lo cubre `RoleSwitcher.test.tsx`. |
+| 8 | **A tener en cuenta en la Fase 9:** en `ChatView`, elegir una pregunta sugerida solo la copia al editor y "Enviar" está deshabilitado (`TODO(fase-9)`) | El envío llega con el chat por SSE. |
 
 ---
 

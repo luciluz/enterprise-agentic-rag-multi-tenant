@@ -5,8 +5,8 @@
 **Copiloto Interno** is a multi-tenant Enterprise Agentic RAG system built **without LLM frameworks** (hand-rolled agentic tool-calling loop over `google-genai`, hybrid retrieval with RRF in Python, and PostgreSQL 16 + `pgvector`).
 - **Defense-in-depth multi-tenant & RBAC security:** enforced in SQL and PostgreSQL **Row Level Security (RLS)** with least-privilege DB roles (`app_owner`, `app_api`, `app_worker`) — never delegated to prompts.
 - **Verifiable citations:** every factual claim maps to chunks retrieved in the active turn, validated deterministically by the backend.
-- **Stack:** Python 3.12 · FastAPI · PostgreSQL 16 (`pgvector`, FTS `es_unaccent`) · Gemini 3.5 Flash / Embedding 001 · React + TypeScript + Vite (upcoming phases).
-- **Quickstart (Phase 7):** `cp .env.example .env` (set `GEMINI_API_KEY`), then `make setup && make db-up && make migrate && make seed && make dev-api`.
+- **Stack:** Python 3.12 · FastAPI · PostgreSQL 16 (`pgvector`, FTS `es_unaccent`) · Gemini 3.5 Flash / Embedding 001 · React + TypeScript + Vite (shell and knowledge base ready; chat UI upcoming).
+- **Quickstart (Phase 8):** `cp .env.example .env` (set `GEMINI_API_KEY`), then `make setup && make db-up && make migrate && make seed && make dev-api`, then `make dev-web` in another terminal (http://localhost:5173).
 
 ---
 
@@ -21,14 +21,15 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 - Linux / macOS con **Docker** y **Docker Compose v2**
 - **Python 3.12** y [`uv`](https://docs.astral.sh/uv/)
 - **GNU Make**
+- **Node.js** 20.19+ o 22.12+ (con npm)
 
-## Inicio rápido (Fase 7)
+## Inicio rápido (Fase 8)
 
 1. Copiá las variables de entorno de ejemplo:
    ```bash
    cp .env.example .env
    ```
-2. Instalá las dependencias del backend:
+2. Instalá las dependencias del backend y del frontend:
    ```bash
    make setup
    ```
@@ -65,13 +66,19 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
      -d '{"content": "¿Cuál es la hora de corte en Z5?"}'
    ```
 
+9. Levantá la interfaz web en otra terminal (con `make dev-api` corriendo) y abrí `http://localhost:5173`:
+   ```bash
+   make dev-web
+   ```
+   Ya funcionan los workspaces, roles, conversaciones y la base de conocimiento; el chat en la web llega en la Fase 9.
+
 > **Identidad simulada:** el header `X-User-Role` reemplaza al login en esta demo y cualquiera puede enviarlo. `get_request_context` (`api/deps.py`) es el único punto a cambiar por autenticación real.
 
 ## Comandos principales (`Makefile`)
 
 | Comando | Descripción |
 |---|---|
-| `make setup` | Sincroniza el entorno virtual y dependencias con `uv` |
+| `make setup` | Instala las dependencias del backend (`uv sync`) y del frontend (`npm ci`) |
 | `make db-up` / `make db-down` | Inicia o detiene el contenedor de PostgreSQL (`127.0.0.1:5434`) |
 | `make db-reset` | Elimina el volumen de datos y recrea PostgreSQL desde cero |
 | `make migrate` | Ejecuta las migraciones SQL pendientes con verificación de checksum |
@@ -79,6 +86,7 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 | `make seed` | Recrea los workspaces demo a través del pipeline real de ingesta |
 | `make eval-retrieval` | Compara vectorial, léxico, códigos e híbrido (Hit Rate y Recall) |
 | `make dev-api` | Levanta el backend FastAPI en `http://localhost:8000` |
-| `make check` | Ejecuta `ruff` (lint + formato), `mypy --strict` y tests unitarios offline |
+| `make dev-web` | Levanta el frontend con Vite en `http://localhost:5173` (proxy `/api` al backend) |
+| `make check` | Backend: `ruff`, `mypy --strict` y tests unitarios. Frontend: ESLint, Prettier, `tsc` y Vitest |
 | `make test-int` | Ejecuta los tests de integración (migraciones, RLS, aislamiento y triggers) |
 | `make test-llm` | Smoke test en vivo contra Gemini (requiere `GEMINI_API_KEY` y consume cuota) |
