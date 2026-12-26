@@ -1,7 +1,7 @@
 export PATH := $(HOME)/.local/bin:$(PATH)
 
 .PHONY: setup db-up db-down db-reset migrate dev-api dev-web lint format typecheck test test-int test-llm check check-web \
-	seed-assets seed eval-retrieval
+	seed-assets seed eval-retrieval eval eval-smoke
 
 setup:
 	cd backend && uv sync
@@ -60,3 +60,13 @@ seed:
 
 eval-retrieval:
 	cd backend && uv run copiloto eval-retrieval
+
+# 8 casos: cruce, código, abstención y RBAC en cada workspace.
+SMOKE_CASES := dist-cross-001,dist-code-001,dist-abst-001,dist-rbac-003,clin-cross-001,clin-code-001,clin-abst-001,clin-rbac-001
+
+# ARGS agrega opciones, por ejemplo: make eval ARGS="--resume <run_id>"
+eval:
+	cd backend && uv run copiloto eval --sleep 6 $(ARGS)
+
+eval-smoke:
+	cd backend && uv run copiloto eval --sleep 6 --ids $(SMOKE_CASES) $(ARGS)

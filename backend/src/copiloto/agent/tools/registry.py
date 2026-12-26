@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Self
 
 from google.genai import types
 from pydantic import ValidationError
@@ -32,7 +32,7 @@ class ToolRegistry:
         self._tools = {tool.name: tool for tool in tools}
 
     @classmethod
-    def default(cls) -> ToolRegistry:
+    def default(cls) -> Self:
         """Registro con las cuatro herramientas del copiloto."""
         return cls(
             [

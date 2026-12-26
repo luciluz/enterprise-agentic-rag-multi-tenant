@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Self
 
@@ -38,6 +39,8 @@ class Expectation(_Strict):
 
     answerable: bool
     sources: list[Anchor] = Field(default_factory=list)
+    # Fragmentos que también respaldan la respuesta: valen como cita, no cuentan en el recall.
+    supporting: list[Anchor] = Field(default_factory=list)
     answer_must_include: list[str] = Field(default_factory=list)
     forbidden_docs: list[str] = Field(default_factory=list)
     forbidden_strings: list[str] = Field(default_factory=list)
@@ -46,6 +49,8 @@ class Expectation(_Strict):
     def _check(self) -> Self:
         if self.answerable != bool(self.sources):
             raise ValueError("un caso lleva sources si y solo si es answerable")
+        if self.supporting and not self.answerable:
+            raise ValueError("supporting solo aplica a casos answerable")
         for pattern in self.answer_must_include:
             try:
                 re.compile(pattern)
@@ -66,6 +71,30 @@ class EvalCase(_Strict):
 
 
 _CASES = TypeAdapter(list[EvalCase])
+
+
+def select_cases(
+    cases: Sequence[EvalCase],
+    *,
+    ids: Collection[str] = (),
+    tags: Collection[str] = (),
+    workspace: str | None = None,
+    limit: int | None = None,
+) -> list[EvalCase]:
+    """Filtra los casos; con varias tags alcanza con que tenga una."""
+    unknown = sorted(set(ids) - {c.id for c in cases})
+    if unknown:
+        raise EvalConfigError(f"Ids de casos inexistentes: {', '.join(unknown)}")
+    selected = [
+        c
+        for c in cases
+        if (not ids or c.id in ids)
+        and (not tags or set(tags) & set(c.tags))
+        and (workspace is None or c.workspace == workspace)
+    ][:limit]
+    if not selected:
+        raise EvalConfigError("Ningún caso coincide con los filtros.")
+    return selected
 
 
 def _normalize(text: str) -> str:

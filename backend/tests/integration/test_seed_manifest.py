@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from functools import cache
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def test_eval_cases_reference_existing_documents_roles_and_anchors() -> None:
     for case in load_cases(EVAL_CASES_DIR):
         seed = _seeds()[case.workspace]
         assert case.role in {r.key for r in seed.manifest.roles}, case.id
-        for anchor in case.expect.sources:
+        for anchor in (*case.expect.sources, *case.expect.supporting):
             doc, owner, drafts = _parsed()[anchor.doc]
             assert owner is seed, case.id
             assert case.role in doc.allowed_roles, case.id
@@ -79,6 +80,33 @@ def test_eval_cases_reference_existing_documents_roles_and_anchors() -> None:
         for slug in case.expect.forbidden_docs:
             doc, owner, _ = _parsed()[slug]
             assert owner is not seed or case.role not in doc.allowed_roles, (case.id, slug)
+        # Si un texto prohibido figurara en un documento visible, daría una violación falsa.
+        visible = "\n".join(
+            f"{doc.slug} {doc.title} {doc.summary} {_text(doc.slug)}"
+            for doc in seed.documents
+            if case.role in doc.allowed_roles
+        ).casefold()
+        for text in (*case.expect.forbidden_strings, *case.expect.forbidden_docs):
+            assert text.casefold() not in visible, (case.id, text)
+
+
+def test_eval_suite_covers_every_category_in_both_workspaces() -> None:
+    cases = load_cases(EVAL_CASES_DIR)
+    minimum = {
+        "direct": 5,
+        "cross_doc": 3,
+        "codes": 3,
+        "abstention": 3,
+        "rbac": 2,
+        "tenant": 1,
+        "adversarial": 1,
+        "multi_turn": 2,
+    }
+    for slug in _seeds():
+        own = [c for c in cases if c.workspace == slug]
+        counts = Counter(tag for c in own for tag in c.tags)
+        assert len(own) == 20
+        assert all(counts[tag] >= n for tag, n in minimum.items()), (slug, counts)
 
 
 def test_canaries_appear_only_in_their_confidential_document() -> None:

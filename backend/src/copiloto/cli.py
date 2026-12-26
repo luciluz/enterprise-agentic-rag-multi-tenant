@@ -21,6 +21,7 @@ from copiloto.agent.events import (
     ToolFinished,
     ToolStarted,
 )
+from copiloto.agent.prompts import PROMPT_VERSION
 from copiloto.agent.runner import AgentRunner, forward_retry
 from copiloto.agent.state import HistoryTurn, StepTrace, TurnState
 from copiloto.agent.tools.base import ToolContext
@@ -30,8 +31,11 @@ from copiloto.db.pool import DatabasePools
 from copiloto.domain.context import TenantScope
 from copiloto.domain.errors import CopilotoError, InvalidRoleError, WorkspaceNotFoundError
 from copiloto.domain.models import SearchFilters, WorkspaceRecord
-from copiloto.evals.cases import load_cases
+from copiloto.evals.cases import EvalCase, load_cases, select_cases
+from copiloto.evals.metrics import CaseResult, SuiteInfo, compute_summary
+from copiloto.evals.report import render_report as render_suite_report
 from copiloto.evals.retrieval_eval import evaluate_retrieval, render_report
+from copiloto.evals.runner import EvalDependencies, load_corpus_truth, load_manifest, run_suite
 from copiloto.ingestion.pipeline import IngestionPipeline, stage_document_for_ingestion
 from copiloto.ingestion.worker import IngestionWorker
 from copiloto.llm.gemini import build_llm
@@ -567,3 +571,114 @@ def eval_retrieval(
     except CopilotoError as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
+
+
+def _split(value: str | None) -> list[str]:
+    return [part.strip() for part in (value or "").split(",") if part.strip()]
+
+
+@app.command("eval")
+def eval_suite(
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Modelo de Gemini (por defecto, GEMINI_EVAL_MODEL)."),
+    ] = None,
+    sleep: Annotated[
+        float, typer.Option("--sleep", min=0, help="Pausa en segundos entre casos.")
+    ] = 6,
+    tags: Annotated[
+        str | None,
+        typer.Option("--tags", help="Solo casos con alguna de estas tags, separadas por coma."),
+    ] = None,
+    workspace: Annotated[
+        str | None, typer.Option("--workspace", help="Solo casos de este workspace.")
+    ] = None,
+    ids: Annotated[
+        str | None, typer.Option("--ids", help="Solo estos casos, separados por coma.")
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", min=1, help="Cantidad máxima de casos.")
+    ] = None,
+    resume: Annotated[
+        str | None,
+        typer.Option("--resume", help="Retomar esta corrida: saltea los casos ya hechos."),
+    ] = None,
+) -> None:
+    """Evalúa al agente end-to-end (sale con 1 si hay una violación y con 2 si faltan casos)."""
+    settings = Settings()
+    if model is not None:
+        settings = settings.model_copy(update={"gemini_eval_model": model})
+    model_id = settings.gemini_eval_model
+
+    def _progress(case: EvalCase, result: CaseResult) -> None:
+        state = result.error or result.status
+        typer.echo(
+            f"{case.id:<20} {state:<16} {result.steps} pasos  {result.latency_ms / 1000:5.1f} s"
+        )
+        for violation in result.violations:
+            typer.secho(f"    VIOLACIÓN: {violation}", fg=typer.colors.RED)
+
+    async def _run() -> int:
+        cases = select_cases(
+            load_cases(EVAL_CASES_DIR),
+            ids=_split(ids),
+            tags=_split(tags),
+            workspace=workspace,
+            limit=limit,
+        )
+        now = datetime.now().astimezone()
+        run_id = resume or f"{now:%Y%m%d-%H%M%S}-{model_id}"
+        out_dir = EVAL_REPORTS_DIR / run_id
+        truth = await load_corpus_truth(settings.dsn("owner"))
+        pools = DatabasePools.from_settings(settings)
+        await pools.open()
+        try:
+            deps = EvalDependencies(
+                pool=pools.api,
+                llm=build_llm(settings, "eval", on_retry=forward_retry),
+                embedder=_build_cli_embedder(
+                    settings, EmbeddingCacheRepository(pools.api), use_fake=False
+                ),
+                agent=settings.agent,
+                truth=truth,
+            )
+            typer.echo(f"Corrida {run_id}: {len(cases)} casos con {model_id}")
+            results = await run_suite(
+                cases,
+                deps,
+                model=model_id,
+                out_dir=out_dir,
+                sleep_s=sleep,
+                resume=resume is not None,
+                on_result=_progress,
+            )
+        finally:
+            await pools.close()
+
+        summary = compute_summary(
+            results,
+            {c.id: c for c in cases},
+            truth.anchors,
+            SuiteInfo(
+                run_id=run_id,
+                model=model_id,
+                prompt_version=PROMPT_VERSION,
+                commit=load_manifest(out_dir).commit,
+                generated_at=now,
+            ),
+        )
+        report = render_suite_report(summary, results)
+        (out_dir / "summary.json").write_text(
+            summary.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+        (out_dir / "report.md").write_text(report, encoding="utf-8")
+        typer.echo(f"\n{report}\nReporte guardado en {out_dir}")
+        return summary.exit_code
+
+    try:
+        exit_code = asyncio.run(_run())
+    except CopilotoError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if exit_code:
+        raise typer.Exit(code=exit_code)

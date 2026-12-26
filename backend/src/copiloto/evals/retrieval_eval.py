@@ -10,6 +10,7 @@ from copiloto.db.pool import AsyncPool
 from copiloto.db.session import scoped
 from copiloto.domain.context import TenantScope
 from copiloto.domain.errors import EvalConfigError, InvalidRoleError, WorkspaceNotFoundError
+from copiloto.domain.models import WorkspaceRecord
 from copiloto.evals.cases import Anchor, EvalCase
 from copiloto.llm.protocol import Embedder
 from copiloto.repositories.chunks import ChunkRepository
@@ -75,15 +76,8 @@ async def evaluate_retrieval(
     for case in cases:
         if not case.expect.answerable:
             continue
-        workspace = await workspaces.get_by_slug(case.workspace)
-        if workspace is None:
-            raise WorkspaceNotFoundError(
-                f"No existe el workspace '{case.workspace}'. Ejecutá make seed."
-            )
-        if case.role not in {r.key for r in await workspaces.list_roles(workspace.id)}:
-            raise InvalidRoleError(f"El caso '{case.id}' usa el rol inexistente '{case.role}'.")
-        scope = TenantScope(workspace_id=workspace.id, role=case.role)
-        await _check_embedding_model(pool, scope, embedder.model_id)
+        _, scope = await resolve_case_scope(workspaces, case)
+        await check_embedding_model(pool, scope, embedder.model_id)
 
         found: dict[str, tuple[bool, ...]] = {}
         for channel in CHANNELS:
@@ -97,7 +91,21 @@ async def evaluate_retrieval(
     return results
 
 
-async def _check_embedding_model(pool: AsyncPool, scope: TenantScope, model_id: str) -> None:
+async def resolve_case_scope(
+    workspaces: WorkspaceRepository, case: EvalCase
+) -> tuple[WorkspaceRecord, TenantScope]:
+    """Busca el workspace del caso y valida que el rol le pertenezca."""
+    workspace = await workspaces.get_by_slug(case.workspace)
+    if workspace is None:
+        raise WorkspaceNotFoundError(
+            f"No existe el workspace '{case.workspace}'. Ejecutá make seed."
+        )
+    if case.role not in {r.key for r in await workspaces.list_roles(workspace.id)}:
+        raise InvalidRoleError(f"El caso '{case.id}' usa el rol inexistente '{case.role}'.")
+    return workspace, TenantScope(workspace_id=workspace.id, role=case.role)
+
+
+async def check_embedding_model(pool: AsyncPool, scope: TenantScope, model_id: str) -> None:
     """Evita comparar vectores de queries y documentos generados por modelos distintos."""
     async with scoped(pool, scope) as conn:
         cur = await conn.execute(

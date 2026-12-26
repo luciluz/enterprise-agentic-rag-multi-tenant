@@ -40,7 +40,7 @@ suggested_questions:
     text: "Un familiar llama por teléfono pidiendo el resultado de laboratorio e historia clínica de un paciente, ¿se lo puedo informar?"
   - role: profesional
     tag: abstencion
-    text: "¿La clínica hace resonancias magnéticas?"
+    text: "¿La clínica tiene estacionamiento para pacientes?"
   - role: direccion_rrhh
     tag: rrhh
     text: "¿Cuánto se abona la guardia médica activa de 24 horas en fin de semana y en feriado?"
