@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -85,7 +86,8 @@ _HYDRATE_COLUMNS = """
   c.page_start,
   c.page_end,
   c.chunk_index,
-  c.content
+  c.content,
+  d.confidentiality
 """
 
 
@@ -108,6 +110,7 @@ def _row_to_retrieved(
         content=str(row[9]),
         score=score,
         ranks=dict(ranks) if ranks is not None else {},
+        confidentiality=str(row[10]),
     )
 
 
@@ -332,22 +335,7 @@ class ChunkRepository:
             base = visible_map.get(hit.chunk_id)
             if base is None:
                 continue
-            hydrated.append(
-                RetrievedChunk(
-                    chunk_id=base.chunk_id,
-                    document_id=base.document_id,
-                    document_slug=base.document_slug,
-                    document_title=base.document_title,
-                    category=base.category,
-                    section_title=base.section_title,
-                    page_start=base.page_start,
-                    page_end=base.page_end,
-                    chunk_index=base.chunk_index,
-                    content=base.content,
-                    score=hit.score,
-                    ranks=dict(hit.ranks),
-                )
-            )
+            hydrated.append(replace(base, score=hit.score, ranks=dict(hit.ranks)))
         return hydrated
 
     async def neighbors(

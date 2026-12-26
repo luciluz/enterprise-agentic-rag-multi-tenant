@@ -191,6 +191,25 @@ class DocumentRepository:
             row = await cur.fetchone()
         return _row_to_document(row) if row is not None else None
 
+    async def list_ready(self, scope: TenantScope) -> list[DocumentRecord]:
+        """Lista los documentos consultables para el rol, sin cargar `content_md`."""
+        roles = [scope.role] if scope.role else []
+        columns = _DOC_COLUMNS.replace("content_md", "NULL AS content_md")
+        async with scoped(self._api_pool, scope) as conn, conn.cursor() as cur:
+            await cur.execute(
+                f"""
+                SELECT {columns}
+                FROM documents
+                WHERE workspace_id = %s
+                  AND allowed_roles && %s::text[]
+                  AND status = 'ready'
+                ORDER BY category, slug
+                """,
+                (scope.workspace_id, roles),
+            )
+            rows = await cur.fetchall()
+        return [_row_to_document(row) for row in rows]
+
     async def get_for_worker(self, workspace_id: UUID, document_id: UUID) -> DocumentRecord | None:
         """Recupera un documento desde app_worker (scope de tenant sin restricción de rol)."""
         worker_scope = TenantScope(workspace_id=workspace_id, role=None)

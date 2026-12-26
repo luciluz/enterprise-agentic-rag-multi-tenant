@@ -16,6 +16,10 @@ import pytest
         "copiloto.retrieval.hybrid",
         "copiloto.evals.retrieval_eval",
         "copiloto.services.seeding",
+        "copiloto.services.sources",
+        "copiloto.agent.grounding",
+        "copiloto.agent.runner",
+        "copiloto.agent.tools.submit_final_answer",
     ],
 )
 def test_module_imports_in_clean_interpreter(module: str) -> None:

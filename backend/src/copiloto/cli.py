@@ -3,23 +3,41 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from collections.abc import Sequence
+from contextlib import aclosing
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from copiloto.agent.events import (
+    AgentEvent,
+    AnswerFinal,
+    LLMRetry,
+    RunError,
+    StepStarted,
+    ToolFinished,
+    ToolStarted,
+)
+from copiloto.agent.runner import AgentRunner, forward_retry
+from copiloto.agent.state import HistoryTurn, StepTrace, TurnState
+from copiloto.agent.tools.base import ToolContext
+from copiloto.agent.tools.registry import ToolRegistry
 from copiloto.db.migrate import apply_migrations
 from copiloto.db.pool import DatabasePools
 from copiloto.domain.context import TenantScope
 from copiloto.domain.errors import CopilotoError, InvalidRoleError, WorkspaceNotFoundError
-from copiloto.domain.models import SearchFilters
+from copiloto.domain.models import SearchFilters, WorkspaceRecord
 from copiloto.evals.cases import load_cases
 from copiloto.evals.retrieval_eval import evaluate_retrieval, render_report
 from copiloto.ingestion.pipeline import IngestionPipeline, stage_document_for_ingestion
 from copiloto.ingestion.worker import IngestionWorker
+from copiloto.llm.gemini import build_llm
 from copiloto.llm.protocol import Embedder
 from copiloto.llm.rate_limit import AsyncTokenBucket
+from copiloto.repositories.chunks import ChunkRepository
 from copiloto.repositories.documents import DocumentRepository
 from copiloto.repositories.embedding_cache import EmbeddingCacheRepository
 from copiloto.repositories.workspaces import WorkspaceRepository
@@ -210,6 +228,24 @@ def ingest(
         raise typer.Exit(code=1) from exc
 
 
+async def _resolve_scope(
+    pools: DatabasePools, workspace_slug: str, role: str
+) -> tuple[WorkspaceRecord, TenantScope]:
+    """Valida que el workspace exista y que el rol le pertenezca."""
+    repo = WorkspaceRepository(pools.api)
+    workspace = await repo.get_by_slug(workspace_slug)
+    if workspace is None:
+        raise WorkspaceNotFoundError(f"No existe el workspace '{workspace_slug}'.")
+
+    valid_roles = {r.key for r in await repo.list_roles(workspace.id)}
+    if role not in valid_roles:
+        raise InvalidRoleError(
+            f"El rol '{role}' no pertenece al workspace '{workspace_slug}' "
+            f"(válidos: {', '.join(sorted(valid_roles))})."
+        )
+    return workspace, TenantScope(workspace_id=workspace.id, role=role)
+
+
 @app.command()
 def search(
     workspace_slug: Annotated[str, typer.Argument(help="Slug del workspace a consultar.")],
@@ -246,18 +282,7 @@ def search(
         pools = DatabasePools.from_settings(settings)
         await pools.open()
         try:
-            ws_repo = WorkspaceRepository(pools.api)
-            workspace = await ws_repo.get_by_slug(workspace_slug)
-            if workspace is None:
-                raise WorkspaceNotFoundError(f"No existe el workspace '{workspace_slug}'.")
-
-            ws_roles = await ws_repo.list_roles(workspace.id)
-            valid_roles = {r.key for r in ws_roles}
-            if role not in valid_roles:
-                raise InvalidRoleError(
-                    f"El rol '{role}' no pertenece al workspace '{workspace_slug}' "
-                    f"(válidos: {', '.join(sorted(valid_roles))})."
-                )
+            workspace, scope = await _resolve_scope(pools, workspace_slug, role)
 
             embedder = _build_cli_embedder(
                 settings,
@@ -265,7 +290,6 @@ def search(
                 use_fake=fake_embedder,
             )
             searcher = HybridSearcher(pools.api, embedder)
-            scope = TenantScope(workspace_id=workspace.id, role=role)
             filters = SearchFilters(category=category, document_slug=document)
 
             info = await searcher.explain(scope, query, filters=filters, top_k=top_k)
@@ -312,6 +336,138 @@ def search(
     except CopilotoError as exc:
         typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
+
+
+def _print_event(event: AgentEvent) -> None:
+    """Imprime un evento del agente en vivo."""
+    match event:
+        case StepStarted():
+            typer.secho(f"── Paso {event.step}", dim=True)
+        case ToolStarted():
+            typer.echo(f"   {event.label}")
+        case ToolFinished():
+            mark = "✓" if event.ok else f"✗ {event.error}:"
+            typer.echo(f"   {mark} {event.summary} ({event.latency_ms} ms)")
+        case LLMRetry():
+            typer.secho(
+                f"   Reintento {event.attempt} en {event.wait_s:.0f} s: {event.reason}",
+                fg=typer.colors.YELLOW,
+            )
+        case AnswerFinal():
+            typer.echo(f"\n{event.answer}\n")
+            for ref in event.citations:
+                page = f", pág. {ref.page_start}" if ref.page_start is not None else ""
+                typer.echo(f"[{ref.marker}] {ref.document_title} · {ref.section_title}{page}")
+                if ref.quote:
+                    typer.echo(f"    «{ref.quote}»")
+            for follow_up in event.follow_up_questions:
+                typer.echo(f"→ {follow_up}")
+            usage = event.usage
+            typer.secho(
+                f"[{event.status}] {event.model} | {len(event.trace)} pasos | "
+                f"{event.latency_ms} ms | tokens: {usage.prompt} prompt, {usage.output} output, "
+                f"{usage.thoughts} thoughts",
+                dim=True,
+            )
+        case RunError():
+            typer.secho(f"Error ({event.code}): {event.message}", fg=typer.colors.RED, err=True)
+
+
+def _print_trace(steps: Sequence[StepTrace]) -> None:
+    typer.echo("Traza:")
+    for step in steps:
+        typer.echo(
+            f"  Paso {step.step}: LLM {step.llm_latency_ms} ms, "
+            f"tokens {step.usage.prompt}/{step.usage.output}/{step.usage.thoughts}, "
+            f"espera {step.rate_limit_wait_s:.1f} s, reintentos {step.retries}"
+        )
+        for tool in step.tools:
+            args = json.dumps(tool.args, ensure_ascii=False)
+            typer.echo(f"    - {tool.tool} {args}")
+            typer.echo(
+                f"      {'ok' if tool.ok else tool.error} | {tool.latency_ms} ms | "
+                f"{tool.result_count} resultados | chunks {tool.chunk_ids}"
+            )
+            if tool.hint:
+                typer.echo(f"      hint: {tool.hint}")
+
+
+@app.command()
+def ask(
+    workspace_slug: Annotated[str, typer.Argument(help="Slug del workspace a consultar.")],
+    questions: Annotated[
+        list[str],
+        typer.Argument(help="Pregunta. Si pasás varias, forman una misma conversación."),
+    ],
+    role: Annotated[str, typer.Option("--role", help="Rol del usuario en el workspace.")],
+    trace: Annotated[
+        bool,
+        typer.Option("--trace", help="Imprimir la traza de cada turno (tokens, args y chunks)."),
+    ] = False,
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Modelo de Gemini (por defecto, GEMINI_CHAT_MODEL)."),
+    ] = None,
+) -> None:
+    """Consulta al agente: imprime su actividad en vivo, la respuesta y las fuentes."""
+    settings = Settings()
+    if model is not None:
+        settings = settings.model_copy(update={"gemini_chat_model": model})
+
+    async def _run() -> bool:
+        pools = DatabasePools.from_settings(settings)
+        await pools.open()
+        try:
+            workspace, scope = await _resolve_scope(pools, workspace_slug, role)
+            embedder = _build_cli_embedder(
+                settings, EmbeddingCacheRepository(pools.api), use_fake=False
+            )
+            # Un solo limitador y un solo cliente para todos los turnos: comparten el cupo.
+            llm = build_llm(
+                settings,
+                "chat",
+                rate_limiter=AsyncTokenBucket(settings.llm_rpm),
+                on_retry=forward_retry,
+            )
+            runner = AgentRunner(llm, ToolRegistry.default(), settings.agent)
+            searcher = HybridSearcher(pools.api, embedder)
+            history: list[HistoryTurn] = []
+
+            for question in questions:
+                if len(questions) > 1:
+                    typer.secho(f"\n> {question}", bold=True)
+                ctx = ToolContext(
+                    scope=scope,
+                    workspace_name=workspace.name,
+                    searcher=searcher,
+                    chunks=ChunkRepository(pools.api),
+                    documents=DocumentRepository(pools.api),
+                    turn=TurnState(),
+                )
+                answer: str | None = None
+                async with aclosing(
+                    runner.run(question=question, history=history, ctx=ctx)
+                ) as events:
+                    async for event in events:
+                        _print_event(event)
+                        if isinstance(event, AnswerFinal):
+                            answer = event.answer
+                if trace:
+                    _print_trace(ctx.turn.steps)
+                if answer is None:
+                    return False
+                history.append(HistoryTurn(question=question, answer=answer))
+            return True
+        finally:
+            await pools.close()
+
+    try:
+        succeeded = asyncio.run(_run())
+    except CopilotoError as exc:
+        typer.secho(f"Error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if not succeeded:
+        raise typer.Exit(code=1)
 
 
 @app.command()

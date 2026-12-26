@@ -1,0 +1,221 @@
+[
+  {
+    "description": "Lista las categorías y los documentos disponibles, con resumen e índice de secciones. Usala cuando no sepas qué documentación existe.",
+    "name": "list_documents",
+    "parameters_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filtrar por categoría exacta",
+          "title": "Category"
+        }
+      },
+      "title": "ListDocumentsArgs",
+      "type": "object"
+    }
+  },
+  {
+    "description": "Busca fragmentos relevantes en la documentación interna, por significado, palabras y códigos exactos. Cada resultado trae el chunk_id que después se cita.",
+    "name": "search_knowledge_base",
+    "parameters_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "description": "Consulta en lenguaje natural; incluí códigos exactos si los hay",
+          "maxLength": 300,
+          "minLength": 3,
+          "title": "Query",
+          "type": "string"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Categoría exacta (ver list_documents)",
+          "title": "Category"
+        },
+        "document": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "slug del documento para acotar la búsqueda",
+          "title": "Document"
+        },
+        "top_k": {
+          "default": 6,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Top K",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "SearchKnowledgeBaseArgs",
+      "type": "object"
+    }
+  },
+  {
+    "description": "Lee el texto completo alrededor de un fragmento ya encontrado. Usala si una tabla, lista o condición parece cortada.",
+    "name": "get_document_context",
+    "parameters_json_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "chunk_id": {
+          "description": "chunk_id devuelto por search_knowledge_base",
+          "title": "Chunk Id",
+          "type": "integer"
+        },
+        "mode": {
+          "default": "adjacent",
+          "description": "adjacent: fragmentos vecinos; section: la sección completa",
+          "enum": [
+            "adjacent",
+            "section"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "before": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Before",
+          "type": "integer"
+        },
+        "after": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "After",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "chunk_id"
+      ],
+      "title": "GetDocumentContextArgs",
+      "type": "object"
+    }
+  },
+  {
+    "description": "Entrega la respuesta final y termina. Llamala sola, después de ver los resultados de las otras herramientas.",
+    "name": "submit_final_answer",
+    "parameters_json_schema": {
+      "$defs": {
+        "CitationArg": {
+          "additionalProperties": false,
+          "properties": {
+            "marker": {
+              "description": "Número correlativo desde 1, usado en el texto como [n]",
+              "minimum": 1,
+              "title": "Marker",
+              "type": "integer"
+            },
+            "chunk_id": {
+              "description": "chunk_id devuelto en este turno",
+              "title": "Chunk Id",
+              "type": "integer"
+            },
+            "quote": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Frase textual breve del fragmento que respalda la afirmación (máximo 300 caracteres)",
+              "title": "Quote"
+            }
+          },
+          "required": [
+            "marker",
+            "chunk_id"
+          ],
+          "title": "CitationArg",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "description": "Markdown con marcadores [1], [2]… (el marker de cada cita, no el chunk_id)",
+          "maxLength": 6000,
+          "minLength": 1,
+          "title": "Answer",
+          "type": "string"
+        },
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/CitationArg"
+          },
+          "maxItems": 12,
+          "title": "Citations",
+          "type": "array"
+        },
+        "abstained": {
+          "description": "true si la documentación no alcanza para responder la consulta",
+          "title": "Abstained",
+          "type": "boolean"
+        },
+        "abstention_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_evidence",
+                "out_of_scope",
+                "ambiguous"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abstention Reason"
+        },
+        "follow_up_questions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Follow Up Questions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "answer",
+        "abstained"
+      ],
+      "title": "SubmitFinalAnswerArgs",
+      "type": "object"
+    }
+  }
+]

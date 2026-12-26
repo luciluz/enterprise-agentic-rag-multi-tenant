@@ -5,8 +5,8 @@
 **Copiloto Interno** is a multi-tenant Enterprise Agentic RAG system built **without LLM frameworks** (hand-rolled agentic tool-calling loop over `google-genai`, hybrid retrieval with RRF in Python, and PostgreSQL 16 + `pgvector`).
 - **Defense-in-depth multi-tenant & RBAC security:** enforced in SQL and PostgreSQL **Row Level Security (RLS)** with least-privilege DB roles (`app_owner`, `app_api`, `app_worker`) — never delegated to prompts.
 - **Verifiable citations:** every factual claim maps to chunks retrieved in the active turn, validated deterministically by the backend.
-- **Stack:** Python 3.12 · FastAPI · PostgreSQL 16 (`pgvector`, FTS `es_unaccent`) · Gemini 2.5 Flash / Embedding 001 · React + TypeScript + Vite (upcoming phases).
-- **Quickstart (Phase 4):** `cp .env.example .env` (set `GEMINI_API_KEY`), then `make setup && make db-up && make migrate && make seed && make dev-api`.
+- **Stack:** Python 3.12 · FastAPI · PostgreSQL 16 (`pgvector`, FTS `es_unaccent`) · Gemini 3.5 Flash / Embedding 001 · React + TypeScript + Vite (upcoming phases).
+- **Quickstart (Phase 6):** `cp .env.example .env` (set `GEMINI_API_KEY`), then `make setup && make db-up && make migrate && make seed && make dev-api`.
 
 ---
 
@@ -22,7 +22,7 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 - **Python 3.12** y [`uv`](https://docs.astral.sh/uv/)
 - **GNU Make**
 
-## Inicio rápido (Fase 4)
+## Inicio rápido (Fase 6)
 
 1. Copiá las variables de entorno de ejemplo:
    ```bash
@@ -48,6 +48,12 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
    ```bash
    curl http://localhost:8000/api/health
    ```
+
+7. Consultá al agente desde la terminal (requiere el paso 4):
+   ```bash
+   cd backend && uv run copiloto ask distribuidora-sur --role vendedor "¿Cuál es la hora de corte en Z5?"
+   ```
+   Con `--trace` muestra tokens, argumentos y chunks de cada paso; con `--model` cambia el modelo. Varias preguntas seguidas forman una misma conversación.
 
 ## Comandos principales (`Makefile`)
 

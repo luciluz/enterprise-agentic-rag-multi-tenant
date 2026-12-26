@@ -109,3 +109,23 @@ class RetrievedChunk:
     content: str
     score: float
     ranks: dict[str, int]
+    confidentiality: str = "internal"
+
+
+@dataclass(frozen=True, slots=True)
+class SourceRef:
+    """Fuente citada en una respuesta, armada desde la DB bajo RLS (contrato de la §6)."""
+
+    marker: int
+    chunk_id: int
+    document_id: UUID
+    document_slug: str
+    document_title: str
+    category: str
+    confidentiality: str
+    page_start: int | None
+    page_end: int | None
+    section_title: str
+    snippet: str
+    quote: str | None
+    quote_verified: bool

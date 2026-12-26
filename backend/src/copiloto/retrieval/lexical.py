@@ -191,6 +191,11 @@ def _strip_accents_lower(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
+def fold_text(text: str) -> str:
+    """Forma canónica para comparar textos: minúsculas, sin tildes y con espacios colapsados."""
+    return " ".join(_strip_accents_lower(text).split())
+
+
 def build_tsquery(
     text: str,
     stopwords: frozenset[str] = SPANISH_STOPWORDS,

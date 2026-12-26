@@ -105,7 +105,7 @@
 | 3 | Búsqueda híbrida y repositorio seguro | ✅ | 2026-12-26 | `HybridSearcher` (vector + FTS `es_unaccent` + códigos con RRF), vecinos/sección y CLI `search --explain` |
 | 4 | Workspaces semilla y ablación de retrieval | ✅ | 2026-12-26 | 2 workspaces, 16 documentos y 283 chunks por el pipeline real; 18 casos estrella; híbrido con Hit Rate@6 = 1.00 y Recall@6 = 0.97 (vectorial 0.92 / 0.86) |
 | 5 | Cliente LLM resiliente | ✅ | 2026-12-26 | `GeminiClient`, `RetryingLLMClient`, `build_llm`, `FakeLLM` y `make test-llm`; smoke en vivo 3/3 (chat, eval y embeddings) |
-| 6 | Loop agéntico, tools y guardrails | ⏳ pendiente | | |
+| 6 | Loop agéntico, tools y guardrails | ✅ | 2026-12-26 | 4 tools, `ToolRegistry`, `AgentRunner`, `LoopGuard`, memoria, `GroundingValidator`, `SourceResolver` y CLI `ask`; `test_agent_security.py` con Postgres real; preguntas estrella probadas en vivo con `gemini-3.5-flash-lite` |
 | 7 | API FastAPI (REST + SSE) | ⏳ pendiente | | |
 | 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ⏳ pendiente | | |
 | 9 | Frontend II: chat, citas, traza e inspector | ⏳ pendiente | | |
@@ -128,6 +128,15 @@
 | 5 | `build_llm` acepta `rate_limiter` y `on_retry` opcionales | En la Fase 6 `on_retry` es por turno, pero el cupo debe compartirse entre turnos: hay que pasar siempre el mismo `AsyncTokenBucket`. |
 | 5 | También se reintentan las fallas de red (`httpx2.TransportError`, con `status_code=0` en `RetryEvent`); `httpx2` pasa a ser dependencia directa | El SDK no las envuelve en `APIError` y habrían escapado de la jerarquía `LLMError`. `httpx2` es el transporte que usa `google-genai` 3.x. |
 | 5 | Helper adicional `FakeLLM.text(...)` | Permite guionar respuestas sin `function_call` (rama defensiva del loop de la Fase 6). |
+| 6 | `SubmitFinalAnswerTool`, `SourceResolver` y `GroundingValidator` se conectan sin campos nuevos en `ToolContext`; `SourceRef` vive en `domain/models.py` y `RetrievedChunk` suma `confidentiality` | `SourceRef` (§6) exige `confidentiality`, que la hidratación de chunks no traía. |
+| 6 | El evento `llm.retry` llega al turno con un `ContextVar` (`runner.forward_retry`, que se pasa como `on_retry`) en vez de una cola por cliente | El loop corre en una tarea propia por turno, así que un solo `LLMClient` (y un solo `AsyncTokenBucket`) atiende turnos concurrentes sin mezclar eventos. En la Fase 7 alcanza con construirlo una vez en el lifespan. |
+| 6 | Las llamadas que exceden `AGENT_MAX_CALLS_PER_STEP` reciben `too_many_calls` en vez de descartarse | Se reenvía el `Content` completo del modelo y la API exige una `FunctionResponse` por cada `function_call`. |
+| 6 | `submit_final_answer` queda fuera del `LoopGuard` | Reenviar la misma respuesta inválida debe consumir la reparación y cerrar en abstención, no contar como búsqueda repetida. |
+| 6 | El validador acepta `[chunk_id]` como marcador si ese chunk está en `citations`, y el prompt aclara la numeración | En vivo, `flash-lite` escribía `[551]` en vez de `[2]` y se descartaba una respuesta correcta. No relaja el grounding: el chunk debe haberse recuperado en el turno. |
+| 6 | Una quote solo se verifica si, además del ratio ≥ 90, sus números están en el fragmento y no es más larga que él | Cambiar "48 h" por "24 h" en una frase larga supera el 90 % de similitud. |
+| 6 | Las quotes de más de 300 caracteres se recortan en vez de rechazarse | En vivo, ese campo opcional provocaba `invalid_arguments` y una llamada extra al LLM. |
+| 6 | "¿La clínica hace resonancias magnéticas?" devuelve un "no" citado en vez de una abstención (pendiente de decisión para la Fase 10) | El nomenclador (3.1) dice que la clínica no dispone de modalidades pesadas fuera de su tabla, así que la negativa tiene evidencia. El caso de eval espera `answerable: false`: hay que cambiar la expectativa o el seed. |
+| 6 | `copiloto ask` acepta varias preguntas, que forman una conversación | Permite probar a mano la pregunta estrella multi-turno antes de que exista la API. |
 
 ---
 
