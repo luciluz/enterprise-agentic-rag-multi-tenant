@@ -58,8 +58,8 @@ def test_default_settings() -> None:
 
     assert settings.gemini_api_key is None
     assert settings.has_api_key is False
-    assert settings.gemini_chat_model == "gemini-2.5-flash"
-    assert settings.gemini_eval_model == "gemini-2.5-flash-lite"
+    assert settings.gemini_chat_model == "gemini-3.5-flash"
+    assert settings.gemini_eval_model == "gemini-3.5-flash-lite"
     assert settings.gemini_embed_model == "gemini-embedding-001"
     assert settings.gemini_thinking_budget == 512
     assert settings.gemini_temperature == 0.2
@@ -165,8 +165,8 @@ async def test_health_endpoint_offline_override() -> None:
     assert body["db"] == "ok"
     assert body["migrations"] == ["001", "002", "003", "004"]
     assert body["models"] == {
-        "chat": "gemini-2.5-flash",
-        "eval": "gemini-2.5-flash-lite",
+        "chat": "gemini-3.5-flash",
+        "eval": "gemini-3.5-flash-lite",
         "embed": "gemini-embedding-001",
     }
     assert body["has_api_key"] is False

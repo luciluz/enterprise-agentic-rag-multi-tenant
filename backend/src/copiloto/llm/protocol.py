@@ -44,6 +44,7 @@ class LLMResponse:
     finish_reason: str | None
     latency_ms: int
     model: str
+    rate_limit_wait_s: float = 0.0  # espera acumulada en el rate limiter del cliente (traza)
 
 
 @runtime_checkable

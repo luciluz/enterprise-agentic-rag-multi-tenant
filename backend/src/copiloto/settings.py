@@ -41,8 +41,8 @@ class Settings(BaseSettings):
 
     # Gemini
     gemini_api_key: SecretStr | None = None
-    gemini_chat_model: str = "gemini-2.5-flash"
-    gemini_eval_model: str = "gemini-2.5-flash-lite"
+    gemini_chat_model: str = "gemini-3.5-flash"
+    gemini_eval_model: str = "gemini-3.5-flash-lite"
     gemini_embed_model: str = "gemini-embedding-001"
     gemini_thinking_budget: int = 512
     gemini_temperature: float = 0.2

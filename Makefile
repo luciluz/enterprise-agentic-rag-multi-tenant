@@ -1,6 +1,6 @@
 export PATH := $(HOME)/.local/bin:$(PATH)
 
-.PHONY: setup db-up db-down db-reset migrate dev-api lint format typecheck test test-int check \
+.PHONY: setup db-up db-down db-reset migrate dev-api lint format typecheck test test-int test-llm check \
 	seed-assets seed eval-retrieval
 
 setup:
@@ -38,6 +38,9 @@ test:
 
 test-int:
 	cd backend && uv run pytest -m integration
+
+test-llm:
+	cd backend && uv run pytest -m llm
 
 check: lint typecheck test
 

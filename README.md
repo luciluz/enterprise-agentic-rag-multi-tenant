@@ -63,3 +63,4 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 | `make dev-api` | Levanta el backend FastAPI en `http://localhost:8000` |
 | `make check` | Ejecuta `ruff` (lint + formato), `mypy --strict` y tests unitarios offline |
 | `make test-int` | Ejecuta los tests de integración (migraciones, RLS, aislamiento y triggers) |
+| `make test-llm` | Smoke test en vivo contra Gemini (requiere `GEMINI_API_KEY` y consume cuota) |

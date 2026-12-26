@@ -78,8 +78,8 @@
 
 | # | Tema | Decisión |
 |---|---|---|
-| C1 | Modelo de chat | `gemini-2.5-flash` (`GEMINI_CHAT_MODEL`). |
-| C2 | Modelo para evals | `gemini-2.5-flash-lite` (`GEMINI_EVAL_MODEL`), por su mayor cuota diaria. El runner de evals lo usa por defecto y se puede sobrescribir con `--model`. |
+| C1 | Modelo de chat | `gemini-3.5-flash` (`GEMINI_CHAT_MODEL`). Reemplaza a `gemini-2.5-flash` desde la Fase 5 (§D.2). |
+| C2 | Modelo para evals | `gemini-3.5-flash-lite` (`GEMINI_EVAL_MODEL`), por su mayor cuota diaria. El runner de evals lo usa por defecto y se puede sobrescribir con `--model`. Reemplaza a `gemini-2.5-flash-lite` desde la Fase 5 (§D.2). |
 | C3 | Modelo de embeddings | `gemini-embedding-001`, 768 dimensiones, con normalización L2 (`GEMINI_EMBED_MODEL`). |
 | C4 | Source Inspector | Muestra el **texto extraído** del documento con el chunk citado resaltado (y la quote, si está verificada), más un botón **"Abrir original"** que abre el archivo en una pestaña nueva (`/file#page=N` para PDF). **No** hay visor PDF embebido (pdf.js ni resaltado por coordenadas). |
 | C5 | Streaming | SSE de **eventos del agente** (tools, reintentos, respuesta final). La respuesta final llega completa y el front la **revela de forma progresiva**. No hay streaming token a token. |
@@ -104,7 +104,7 @@
 | 2 | Ingesta estructurada y embeddings | ✅ | 2026-12-26 | Parsers PDF/DOCX/MD/TXT, chunker, códigos, embeddings cacheados, cola `SKIP LOCKED` y CLI `ingest` |
 | 3 | Búsqueda híbrida y repositorio seguro | ✅ | 2026-12-26 | `HybridSearcher` (vector + FTS `es_unaccent` + códigos con RRF), vecinos/sección y CLI `search --explain` |
 | 4 | Workspaces semilla y ablación de retrieval | ✅ | 2026-12-26 | 2 workspaces, 16 documentos y 283 chunks por el pipeline real; 18 casos estrella; híbrido con Hit Rate@6 = 1.00 y Recall@6 = 0.97 (vectorial 0.92 / 0.86) |
-| 5 | Cliente LLM resiliente | ⏳ pendiente | | |
+| 5 | Cliente LLM resiliente | ✅ | 2026-12-26 | `GeminiClient`, `RetryingLLMClient`, `build_llm`, `FakeLLM` y `make test-llm`; smoke en vivo 3/3 (chat, eval y embeddings) |
 | 6 | Loop agéntico, tools y guardrails | ⏳ pendiente | | |
 | 7 | API FastAPI (REST + SSE) | ⏳ pendiente | | |
 | 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ⏳ pendiente | | |
@@ -123,6 +123,11 @@
 | 4 | Módulo adicional `services/seeding.py`; `seed --reset` borra los workspaces demo con `app_owner` | La orquestación del seed no tenía lugar en §3.1, y `app_api` no tiene `DELETE` sobre `workspaces` (§2.3). Se niega a borrar workspaces con `is_demo=false`. |
 | 4 | `pol-comercial-2026` tiene 3 páginas (preveía 4) y `catalogo-skus-2026` tiene 4 (preveía 3) | Resultado de la paginación real; no afecta anclas ni citas. |
 | 4 | Criterio "léxico/código superior al vectorial en `codes`" cumplido solo en parte | Sobre 4 casos, los tres canales empatan en Hit Rate@6 (1.00); en Recall@6 el léxico supera al vectorial (0.92 contra 0.83) y el de códigos lo iguala (0.83). Reevaluar con los casos de la Fase 10. |
+| 5 | C1 y C2 pasan de `gemini-2.5-flash` / `gemini-2.5-flash-lite` a `gemini-3.5-flash` / `gemini-3.5-flash-lite` (aprobado por el usuario) | Gemini responde 404 con los modelos 2.5: ya no están disponibles para claves nuevas. Las cuotas de los 3.5 no se verificaron; revisar `LLM_RPM` en AI Studio. |
+| 5 | El rate limiter de chat se aplica en `RetryingLLMClient` (parámetro `rate_limiter`) y `LLMResponse` suma `rate_limit_wait_s` | Cada intento consume un token y la espera acumulada llega a la traza (§5.4), que no tenía de dónde leerla. |
+| 5 | `build_llm` acepta `rate_limiter` y `on_retry` opcionales | En la Fase 6 `on_retry` es por turno, pero el cupo debe compartirse entre turnos: hay que pasar siempre el mismo `AsyncTokenBucket`. |
+| 5 | También se reintentan las fallas de red (`httpx2.TransportError`, con `status_code=0` en `RetryEvent`); `httpx2` pasa a ser dependencia directa | El SDK no las envuelve en `APIError` y habrían escapado de la jerarquía `LLMError`. `httpx2` es el transporte que usa `google-genai` 3.x. |
+| 5 | Helper adicional `FakeLLM.text(...)` | Permite guionar respuestas sin `function_call` (rama defensiva del loop de la Fase 6). |
 
 ---
 
@@ -799,8 +804,8 @@ enterprise-agentic-rag-multi-tenant/
 
 # ── Gemini ───────────────────────────────────
 GEMINI_API_KEY=
-GEMINI_CHAT_MODEL=gemini-2.5-flash
-GEMINI_EVAL_MODEL=gemini-2.5-flash-lite
+GEMINI_CHAT_MODEL=gemini-3.5-flash
+GEMINI_EVAL_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBED_MODEL=gemini-embedding-001
 GEMINI_THINKING_BUDGET=512
 GEMINI_TEMPERATURE=0.2
@@ -1457,8 +1462,8 @@ class AgentSettings(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_nested_delimiter="__", extra="ignore")
     gemini_api_key: SecretStr | None = None
-    gemini_chat_model: str = "gemini-2.5-flash"
-    gemini_eval_model: str = "gemini-2.5-flash-lite"
+    gemini_chat_model: str = "gemini-3.5-flash"
+    gemini_eval_model: str = "gemini-3.5-flash-lite"
     gemini_embed_model: str = "gemini-embedding-001"
     gemini_thinking_budget: int = 512
     gemini_temperature: float = 0.2
