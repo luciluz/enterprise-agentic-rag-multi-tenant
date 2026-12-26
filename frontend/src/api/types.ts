@@ -192,3 +192,5 @@ export type AgentEvent =
   | { type: "run.error"; code: string; message: string; retryable: boolean }
   | { type: "heartbeat" }
   | { type: "done" };
+
+export type AnswerFinalEvent = Extract<AgentEvent, { type: "answer.final" }>;

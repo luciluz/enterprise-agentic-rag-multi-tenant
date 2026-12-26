@@ -1,21 +1,31 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { apiFetch, ApiError } from "@/api/client";
+import { apiFetch, apiFetchBlob, ApiError } from "@/api/client";
 import type {
   Conversation,
   DocumentPatch,
   DocumentUpload,
+  DocumentView,
   KbDocument,
   Workspace,
   WorkspaceCreate,
 } from "@/api/types";
-import { isCurrentContext, useUiStore } from "@/stores/ui";
+import { stopRun } from "@/stores/chat";
+import { useUiStore } from "@/stores/ui";
 
 /** Claves de cache. Todo lo que depende del rol lleva `[recurso, workspaceId, rol]`. */
 export const queryKeys = {
   workspaces: () => ["workspaces"] as const,
   documents: (workspaceId: string, role: string) => ["documents", workspaceId, role] as const,
+  documentView: (workspaceId: string, role: string, documentId: string, chunkId: number) =>
+    ["document-view", workspaceId, role, documentId, chunkId] as const,
   conversations: (workspaceId: string, role: string) =>
     ["conversations", workspaceId, role] as const,
   messages: (workspaceId: string, role: string, conversationId: string) =>
@@ -157,7 +167,39 @@ export function useReindexDocument() {
   });
 }
 
-const conversationsPath = (workspaceId: string) => `/workspaces/${workspaceId}/conversations`;
+/** Fragmentos que se cargan a cada lado del foco. */
+export const VIEW_WINDOW = 3;
+
+/**
+ * Texto extraído alrededor de un fragmento. Cada página se centra en el fragmento del borde de la
+ * anterior, así que comparten algunos: quien las une tiene que descartar los repetidos.
+ */
+export function useDocumentView(documentId: string, chunkId: number) {
+  const { workspaceId, role } = useSession();
+  return useInfiniteQuery({
+    queryKey: queryKeys.documentView(workspaceId, role, documentId, chunkId),
+    queryFn: ({ pageParam, signal }) =>
+      apiFetch<DocumentView>(
+        `${documentsPath(workspaceId)}/${documentId}/view?focus_chunk=${pageParam}&window=${VIEW_WINDOW}`,
+        { role, signal },
+      ),
+    initialPageParam: chunkId,
+    getPreviousPageParam: (first) => (first.has_before ? first.chunks[0]?.id : undefined),
+    getNextPageParam: (last) => (last.has_after ? last.chunks.at(-1)?.id : undefined),
+  });
+}
+
+export function useOriginalFile() {
+  const { workspaceId, role } = useSession();
+  return (documentId: string) =>
+    apiFetchBlob(`${documentsPath(workspaceId)}/${documentId}/file`, { role });
+}
+
+export const conversationsPath = (workspaceId: string) =>
+  `/workspaces/${workspaceId}/conversations`;
+
+export const createConversation = (workspaceId: string, role: string) =>
+  apiFetch<Conversation>(conversationsPath(workspaceId), { method: "POST", role });
 
 export function useConversations() {
   const { workspaceId, role } = useSession();
@@ -168,24 +210,6 @@ export function useConversations() {
   });
 }
 
-export function useCreateConversation() {
-  const { workspaceId, role } = useSession();
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      apiFetch<Conversation>(conversationsPath(workspaceId), { method: "POST", role }),
-    onSuccess: (created) => {
-      // Si mientras tanto cambió el rol o el workspace, la conversación ya no corresponde.
-      if (isCurrentContext(workspaceId, role)) {
-        useUiStore.getState().setActiveConversation(created.id);
-      }
-      return client.invalidateQueries({
-        queryKey: queryKeys.conversations(workspaceId, role),
-      });
-    },
-  });
-}
-
 export function useDeleteConversation() {
   const { workspaceId, role } = useSession();
   const client = useQueryClient();
@@ -193,6 +217,7 @@ export function useDeleteConversation() {
     mutationFn: (id: string) =>
       apiFetch<void>(`${conversationsPath(workspaceId)}/${id}`, { method: "DELETE", role }),
     onSuccess: (_, id) => {
+      stopRun(id);
       if (useUiStore.getState().activeConversationId === id) {
         useUiStore.getState().setActiveConversation(null);
       }

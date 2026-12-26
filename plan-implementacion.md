@@ -108,7 +108,7 @@
 | 6 | Loop agéntico, tools y guardrails | ✅ | 2026-12-26 | 4 tools, `ToolRegistry`, `AgentRunner`, `LoopGuard`, memoria, `GroundingValidator`, `SourceResolver` y CLI `ask`; `test_agent_security.py` con Postgres real; preguntas estrella probadas en vivo con `gemini-3.5-flash-lite` |
 | 7 | API FastAPI (REST + SSE) | ✅ | 2026-12-26 | Todos los endpoints de la §6, `ChatService` por SSE con cancelación al desconectar, uploads con ingesta en segundo plano, conversaciones por rol y logs JSON; `test_chat_e2e.py` con Postgres real; SSE probado con `curl -N` y `gemini-3.5-flash-lite` |
 | 8 | Frontend I: shell, workspaces, roles y base de conocimiento | ✅ | 2026-12-26 | `frontend/` (Vite 8, React 18, TS 6 strict, Tailwind v4), shell con selector de workspace y rol, conversaciones, base de conocimiento (subida, permisos, reindexado, borrado), modo oscuro y `ChatView` placeholder; recorrido probado en Chrome contra la API real |
-| 9 | Frontend II: chat, citas, traza e inspector | ⏳ pendiente | | |
+| 9 | Frontend II: chat, citas, traza e inspector | ✅ | 2026-12-26 | Cliente SSE incremental, chat con actividad en vivo, revelado progresivo, citas `[n]`, repreguntas, traza, `SourceInspector` con frase marcada y "Abrir original", errores y reintentos, historial persistido; preguntas estrella de ambos workspaces probadas en Chrome con `gemini-3.5-flash-lite` |
 | 10 | Suite de evaluación end-to-end | ⏳ pendiente | | |
 | 11 | Dockerización completa, README y guion de demo | ⏳ pendiente | | |
 
@@ -155,6 +155,17 @@
 | 8 | El combobox de categoría es un `input` con `datalist`; se suman `lib/roles.ts`, `ConversationList`, `KnowledgeSummary` y campos compartidos en `knowledge/` | Cubren lo pedido sin otra dependencia; la subida y la edición de permisos comparten los mismos campos. |
 | 8 | La consulta de documentos no usa `AbortSignal` | El toast y la tabla comparten la consulta; al remontarse la vista se cancelaba y el toast salía sin conteo. Lo cubre `RoleSwitcher.test.tsx`. |
 | 8 | **A tener en cuenta en la Fase 9:** en `ChatView`, elegir una pregunta sugerida solo la copia al editor y "Enviar" está deshabilitado (`TODO(fase-9)`) | El envío llega con el chat por SSE. |
+| 9 | El turno en curso vive en un store (`stores/chat.ts`) y no en `ChatView`; los hooks del chat están en `api/chat.ts` | El primer envío crea la conversación y remonta la vista. Además, el turno sigue si se navega a otra conversación o a la base de conocimiento; cambiar de rol o de workspace lo corta. |
+| 9 | "Nuevo chat" abre la bienvenida sin crear la conversación, que se crea al enviar la primera pregunta (cambia lo hecho en la Fase 8) | Crearla en el momento remontaba la vista y perdía lo tipeado mientras tanto, y dejaba conversaciones vacías. |
+| 9 | `ProgressiveText` pone el texto completo en el DOM y anima la opacidad de cada palabra (25 ms, con un tope de 8 s en total) | El layout no se mueve durante el revelado y nunca se ve Markdown a medio cerrar. |
+| 9 | **Decidido:** `[1, 2]` se muestra como dos chips; un grupo con algún marcador sin fuente queda como texto | `[2026]` puede ser parte de la respuesta. |
+| 9 | "Abrir original" descarga los DOCX en vez de abrir una pestaña; MD y TXT se abren como texto plano | El navegador no muestra DOCX. |
+| 9 | El inspector es una columna no modal (se superpone por debajo de 1024 px) y carga más contexto pidiendo `/view` con foco en el fragmento del borde | Permite recorrer las citas sin cerrar el panel, y `window` crece hacia ambos lados a la vez. |
+| 9 | La actividad del historial reconstruye las etiquetas de `tool.started` en el front (`lib/activity.ts`) | La traza persistida no guarda `label`. Si cambian los `status_label` del backend, hay que actualizarlas. |
+| 9 | El Markdown no muestra imágenes | Una imagen remota inyectada en un documento podría filtrar datos con solo mostrarse. |
+| 9 | Módulos adicionales: `lib/{activity,files,hast,quotes,reveal}.ts`, `ui/markdown.tsx` y `ChatView.test.tsx`; `@types/hast` como dependencia de desarrollo | Separan la lógica pura de los componentes. |
+| 9 | **A tener en cuenta en la Fase 10:** con `LLM_RPM=4`, las abstenciones de 4 a 6 pasos tardan entre 57 y 87 s, cerca del límite de 90 s (`AGENT_TURN_TIMEOUT_S`) | Casi todo es espera por cupo. Revisar la cuota real en AI Studio antes de grabar la demo o correr los evals. |
+| 9 | **A tener en cuenta en la Fase 10:** a "¿Puedo hacer un 12% de descuento a un HORECA?", `flash-lite` respondió "Sí, pero…" en vez de "No" | Los datos son correctos (tope de 8 %, FA-07 y supervisor, con citas) y agrega el 12 % automático por volumen, que figura en la política. Conviene precisar la pregunta o el criterio del caso. |
 
 ---
 

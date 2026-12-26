@@ -20,6 +20,7 @@ interface UiState {
   /** Cambiar de rol abre un chat nuevo (ADR-13). */
   setRole: (role: string) => void;
   toggleTheme: () => void;
+  /** Abre otra conversación; el inspector mostraba una fuente de la anterior. */
   setActiveConversation: (conversationId: string | null) => void;
   openInspector: (target: InspectorTarget) => void;
   closeInspector: () => void;
@@ -40,7 +41,8 @@ export const useUiStore = create<UiState>()(
         set({ workspaceId, role, activeConversationId: null, inspector: null }),
       setRole: (role) => set({ role, activeConversationId: null, inspector: null }),
       toggleTheme: () => set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),
-      setActiveConversation: (activeConversationId) => set({ activeConversationId }),
+      setActiveConversation: (activeConversationId) =>
+        set({ activeConversationId, inspector: null }),
       openInspector: (inspector) => set({ inspector }),
       closeInspector: () => set({ inspector: null }),
     }),

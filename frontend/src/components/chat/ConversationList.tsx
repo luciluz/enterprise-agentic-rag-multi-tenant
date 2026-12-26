@@ -1,7 +1,7 @@
 import { MessageSquare, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { useConversations, useCreateConversation, useDeleteConversation } from "@/api/queries";
+import { useConversations, useDeleteConversation } from "@/api/queries";
 import type { Conversation } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -13,7 +13,6 @@ import { useUiStore } from "@/stores/ui";
 
 export function ConversationList({ onOpen }: { onOpen: () => void }) {
   const conversations = useConversations();
-  const create = useCreateConversation();
   const remove = useDeleteConversation();
   const activeId = useUiStore((s) => s.activeConversationId);
   const setActive = useUiStore((s) => s.setActiveConversation);
@@ -23,10 +22,10 @@ export function ConversationList({ onOpen }: { onOpen: () => void }) {
     <div className="flex flex-col gap-2">
       <Button
         variant="outline"
-        disabled={create.isPending}
         onClick={() => {
+          // La conversación se crea al enviar la primera pregunta: así no quedan vacías.
+          setActive(null);
           onOpen();
-          create.mutate();
         }}
       >
         <Plus />

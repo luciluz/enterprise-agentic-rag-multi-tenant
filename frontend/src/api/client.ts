@@ -29,7 +29,7 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof error?.code === "string" && typeof error.message === "string";
 }
 
-async function toApiError(response: Response): Promise<ApiError> {
+export async function toApiError(response: Response): Promise<ApiError> {
   const body: unknown = await response.json().catch(() => null);
   if (isErrorBody(body)) {
     return new ApiError(response.status, body.error.code, body.error.message);
@@ -41,10 +41,10 @@ async function toApiError(response: Response): Promise<ApiError> {
   );
 }
 
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request(path: string, options: RequestOptions, accept: string): Promise<Response> {
   const { method = "GET", body, signal } = options;
   const role = options.role ?? useUiStore.getState().role;
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: accept });
   if (role) headers.set("X-User-Role", role);
 
   let payload: BodyInit | undefined;
@@ -63,6 +63,16 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     throw new ApiError(0, "network_error", "No se pudo conectar con el servidor.");
   }
   if (!response.ok) throw await toApiError(response);
+  return response;
+}
+
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await request(path, options, "application/json");
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/** Descarga un archivo; un link directo no serviría porque no envía `X-User-Role`. */
+export async function apiFetchBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+  return (await request(path, options, "*/*")).blob();
 }
