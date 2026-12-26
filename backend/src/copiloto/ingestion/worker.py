@@ -38,6 +38,10 @@ class IngestionWorker:
 
         try:
             await self._pipeline.process(job.document_id, job.workspace_id)
+        except asyncio.CancelledError:
+            # Apagado forzado: sin esto el job quedaría `running` para siempre.
+            await self._jobs.release(job.id)
+            raise
         except Exception as exc:
             error_msg = str(exc) or exc.__class__.__name__
             terminal = await self._jobs.fail(
@@ -73,9 +77,12 @@ class IngestionWorker:
     async def run_forever(self, stop: asyncio.Event) -> None:
         """Ejecuta el loop del worker en segundo plano hasta que se active el evento stop."""
         while not stop.is_set():
-            processed = await self.run_once()
-            if processed:
-                continue
+            try:
+                if await self.run_once():
+                    continue
+            except Exception:
+                # Una caída momentánea de la DB no debe terminar el worker del proceso.
+                logger.exception("Falló el ciclo del worker de ingesta")
             try:
                 await asyncio.wait_for(stop.wait(), timeout=self._poll_interval_s)
             except TimeoutError:

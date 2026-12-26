@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +19,9 @@ class RunStarted(BaseModel):
 
     type: Literal["run.started"] = "run.started"
     run_id: str
+    # Los completa ChatService: el runner no conoce la conversación.
+    conversation_id: UUID | None = None
+    user_message_id: UUID | None = None
 
 
 class StepStarted(BaseModel):
@@ -62,6 +66,7 @@ class AnswerFinal(BaseModel):
     """Respuesta final validada, con sus fuentes hidratadas desde la DB."""
 
     type: Literal["answer.final"] = "answer.final"
+    message_id: UUID | None = None  # lo completa ChatService al persistir la respuesta
     answer: str
     citations: list[SourceRef]
     abstained: bool

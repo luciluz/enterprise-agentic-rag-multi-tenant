@@ -41,7 +41,7 @@ from copiloto.repositories.chunks import ChunkRepository
 from copiloto.repositories.documents import DocumentRepository
 from copiloto.repositories.embedding_cache import EmbeddingCacheRepository
 from copiloto.repositories.workspaces import WorkspaceRepository
-from copiloto.retrieval.embeddings import CachedEmbedder, FakeEmbedder, GeminiEmbedder
+from copiloto.retrieval.embeddings import CachedEmbedder, FakeEmbedder, build_embedder
 from copiloto.retrieval.hybrid import HybridSearcher
 from copiloto.services.seeding import SeedService, load_seed_workspaces
 from copiloto.settings import (
@@ -106,15 +106,7 @@ def _build_cli_embedder(
             "(o pasá --fake-embedder para pruebas offline)."
         )
 
-    limiter = AsyncTokenBucket(settings.embed_rpm)
-    gemini = GeminiEmbedder(
-        api_key=settings.gemini_api_key.get_secret_value(),
-        model_id=settings.gemini_embed_model,
-        dim=768,
-        batch_size=settings.embed_batch_size,
-        rate_limiter=limiter,
-    )
-    return CachedEmbedder(gemini, cache_repo)
+    return build_embedder(settings, cache_repo)
 
 
 @app.command()

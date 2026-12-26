@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import unicodedata
@@ -20,8 +21,8 @@ from copiloto.domain.errors import (
     InvalidRoleError,
     PayloadTooLargeError,
 )
-from copiloto.domain.models import DocumentRecord
-from copiloto.ingestion.chunker import StructureAwareChunker
+from copiloto.domain.models import DocumentRecord, OutlineItem, RoleRecord
+from copiloto.ingestion.chunker import ChunkDraft, StructureAwareChunker
 from copiloto.ingestion.normalizer import normalize_document
 from copiloto.ingestion.outline import build_outline, deterministic_summary
 from copiloto.ingestion.parsers.base import detect_mime_type, get_parser
@@ -62,6 +63,18 @@ def _extension_for_mime(mime_type: str, original_filename: str) -> str:
     return mapping.get(mime_type, ".bin")
 
 
+def resolve_allowed_roles(requested: Sequence[str], defined: Sequence[RoleRecord]) -> list[str]:
+    """Valida los roles pedidos y agrega siempre los que tienen can_manage_kb (regla §2.3)."""
+    valid_keys = {r.key for r in defined}
+    unknown = [r for r in requested if r not in valid_keys]
+    if unknown:
+        raise InvalidRoleError(f"Roles inexistentes en el workspace: {', '.join(unknown)}")
+    merged = list(dict.fromkeys([*requested, *(r.key for r in defined if r.can_manage_kb)]))
+    if not merged:
+        raise InvalidRoleError("El documento debe tener al menos un rol permitido.")
+    return merged
+
+
 async def stage_document_for_ingestion(
     *,
     api_pool: AsyncPool,
@@ -88,20 +101,9 @@ async def stage_document_for_ingestion(
 
     ws_repo = WorkspaceRepository(api_pool)
     defined_roles = await ws_repo.list_roles(workspace_id)
-    valid_keys = {r.key for r in defined_roles}
-    admin_keys = [r.key for r in defined_roles if r.can_manage_kb]
-
-    if actor_role not in valid_keys:
+    if actor_role not in {r.key for r in defined_roles}:
         raise InvalidRoleError(f"El rol '{actor_role}' no existe en el workspace.")
-
-    unknown = [r for r in requested_roles if r not in valid_keys]
-    if unknown:
-        raise InvalidRoleError(f"Roles inexistentes en el workspace: {', '.join(unknown)}")
-
-    # Regla §2.3: los roles con can_manage_kb siempre se incluyen en allowed_roles
-    merged_roles = list(dict.fromkeys([*requested_roles, *admin_keys]))
-    if not merged_roles:
-        raise InvalidRoleError("El documento debe tener al menos un rol permitido.")
+    merged_roles = resolve_allowed_roles(requested_roles, defined_roles)
 
     resolved_title = (title or Path(filename).stem).strip() or Path(filename).name
     base_slug = slugify(slug or resolved_title)
@@ -147,6 +149,15 @@ async def stage_document_for_ingestion(
         raise
 
 
+@dataclass(frozen=True, slots=True)
+class _PreparedDocument:
+    content_md: str
+    drafts: list[ChunkDraft]
+    outline: list[OutlineItem]
+    summary: str
+    page_count: int | None
+
+
 class IngestionPipeline:
     """Procesa un documento almacenado hasta dejar sus chunks vectorizados y estado ready."""
 
@@ -183,6 +194,30 @@ class IngestionPipeline:
 
         await self._docs.mark_processing(workspace_id, document_id)
 
+        # El parseo es CPU puro y convive con el API: en el event loop frenaría los SSE abiertos.
+        prepared = await asyncio.to_thread(self._prepare, doc)
+        vectors = await self._embedder.embed_documents([d.embed_text for d in prepared.drafts])
+
+        chunk_count = await self._chunks.replace_for_document_and_mark_ready(
+            workspace_id=workspace_id,
+            document_id=document_id,
+            content_md=prepared.content_md,
+            page_count=prepared.page_count,
+            summary=prepared.summary,
+            outline=prepared.outline,
+            drafts=prepared.drafts,
+            embeddings=vectors,
+            embedding_model=self._embedder.model_id,
+        )
+
+        return IngestionResult(
+            document_id=document_id,
+            workspace_id=workspace_id,
+            chunk_count=chunk_count,
+            page_count=prepared.page_count,
+        )
+
+    def _prepare(self, doc: DocumentRecord) -> _PreparedDocument:
         file_path = self._resolve_storage_path(doc.storage_path)
         try:
             raw_bytes = file_path.read_bytes()
@@ -202,25 +237,10 @@ class IngestionPipeline:
         if not drafts:
             raise DocumentParseError("El documento no contiene contenido textual indexable.")
 
-        vectors = await self._embedder.embed_documents([d.embed_text for d in drafts])
-
-        chunk_count = await self._chunks.replace_for_document_and_mark_ready(
-            workspace_id=workspace_id,
-            document_id=document_id,
-            allowed_roles=doc.allowed_roles,
-            category=doc.category,
+        return _PreparedDocument(
             content_md=content_md,
-            page_count=normalized.page_count,
-            summary=summary,
-            outline=outline,
             drafts=drafts,
-            embeddings=vectors,
-            embedding_model=self._embedder.model_id,
-        )
-
-        return IngestionResult(
-            document_id=document_id,
-            workspace_id=workspace_id,
-            chunk_count=chunk_count,
+            outline=outline,
+            summary=summary,
             page_count=normalized.page_count,
         )

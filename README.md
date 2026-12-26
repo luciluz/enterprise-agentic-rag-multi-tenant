@@ -6,7 +6,7 @@
 - **Defense-in-depth multi-tenant & RBAC security:** enforced in SQL and PostgreSQL **Row Level Security (RLS)** with least-privilege DB roles (`app_owner`, `app_api`, `app_worker`) — never delegated to prompts.
 - **Verifiable citations:** every factual claim maps to chunks retrieved in the active turn, validated deterministically by the backend.
 - **Stack:** Python 3.12 · FastAPI · PostgreSQL 16 (`pgvector`, FTS `es_unaccent`) · Gemini 3.5 Flash / Embedding 001 · React + TypeScript + Vite (upcoming phases).
-- **Quickstart (Phase 6):** `cp .env.example .env` (set `GEMINI_API_KEY`), then `make setup && make db-up && make migrate && make seed && make dev-api`.
+- **Quickstart (Phase 7):** `cp .env.example .env` (set `GEMINI_API_KEY`), then `make setup && make db-up && make migrate && make seed && make dev-api`.
 
 ---
 
@@ -22,7 +22,7 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
 - **Python 3.12** y [`uv`](https://docs.astral.sh/uv/)
 - **GNU Make**
 
-## Inicio rápido (Fase 6)
+## Inicio rápido (Fase 7)
 
 1. Copiá las variables de entorno de ejemplo:
    ```bash
@@ -54,6 +54,18 @@ Copiloto Interno permite a empleados consultar manuales, políticas, contratos y
    cd backend && uv run copiloto ask distribuidora-sur --role vendedor "¿Cuál es la hora de corte en Z5?"
    ```
    Con `--trace` muestra tokens, argumentos y chunks de cada paso; con `--model` cambia el modelo. Varias preguntas seguidas forman una misma conversación.
+
+8. O por HTTP, con la respuesta en streaming (SSE). La documentación interactiva de la API está en `http://localhost:8000/docs`:
+   ```bash
+   API=http://localhost:8000/api/workspaces
+   WS=$(curl -s $API | python3 -c "import json,sys; print(next(w['id'] for w in json.load(sys.stdin) if w['slug'] == 'distribuidora-sur'))")
+   CONV=$(curl -s -X POST $API/$WS/conversations -H 'X-User-Role: vendedor' | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
+   curl -N -X POST $API/$WS/conversations/$CONV/messages \
+     -H 'X-User-Role: vendedor' -H 'Content-Type: application/json' \
+     -d '{"content": "¿Cuál es la hora de corte en Z5?"}'
+   ```
+
+> **Identidad simulada:** el header `X-User-Role` reemplaza al login en esta demo y cualquiera puede enviarlo. `get_request_context` (`api/deps.py`) es el único punto a cambiar por autenticación real.
 
 ## Comandos principales (`Makefile`)
 

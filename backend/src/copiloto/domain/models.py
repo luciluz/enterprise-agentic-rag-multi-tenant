@@ -32,6 +32,7 @@ class WorkspaceRecord:
     industry: str
     accent_color: str
     is_demo: bool
+    suggested_questions: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,3 +130,29 @@ class SourceRef:
     snippet: str
     quote: str | None
     quote_verified: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationRecord:
+    """Representación de una fila de conversations (atada a un rol: ADR-13)."""
+
+    id: UUID
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class MessageRecord:
+    """Representación de una fila de messages."""
+
+    id: UUID
+    author: str
+    content: str
+    status: str
+    created_at: datetime
+    citations: list[dict[str, Any]] = field(default_factory=list)
+    abstained: bool | None = None
+    trace: dict[str, Any] | None = None
+    usage: dict[str, int] | None = None
+    latency_ms: int | None = None

@@ -121,7 +121,6 @@ class WorkspaceService:
         template: WorkspaceTemplate = "generica",
     ) -> WorkspaceRecord:
         """Crea un workspace vacío con los roles de la plantilla y un slug único."""
-        # TODO(fase-7): completar junto con el endpoint POST /workspaces
         base = slugify(name)[: _MAX_SLUG_LEN - 3].strip("-")
         if len(base) < 3:
             base = f"ws-{base}".rstrip("-")

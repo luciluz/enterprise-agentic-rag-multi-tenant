@@ -12,17 +12,19 @@ from collections.abc import Sequence
 from google import genai
 from google.genai import types
 
-from copiloto.llm.errors import LLMError
+from copiloto.llm.errors import LLMError, LLMRequestError
 from copiloto.llm.protocol import Embedder
 from copiloto.llm.rate_limit import AsyncTokenBucket
 from copiloto.llm.retry import RetryPolicy, execute_with_retry
 from copiloto.repositories.embedding_cache import EmbeddingCacheRepository
+from copiloto.settings import Settings
 
 __all__ = [
     "CachedEmbedder",
     "Embedder",
     "FakeEmbedder",
     "GeminiEmbedder",
+    "build_embedder",
     "l2_normalize",
 ]
 
@@ -247,3 +249,17 @@ class CachedEmbedder:
         if len(self._query_lru) > self._lru_max:
             self._query_lru.popitem(last=False)
         return vec
+
+
+def build_embedder(settings: Settings, cache_repo: EmbeddingCacheRepository) -> Embedder:
+    """Compone el embedder de Gemini con cache y rate limit propios."""
+    if settings.gemini_api_key is None:
+        raise LLMRequestError("Falta GEMINI_API_KEY en el entorno o .env.")
+    gemini = GeminiEmbedder(
+        api_key=settings.gemini_api_key.get_secret_value(),
+        model_id=settings.gemini_embed_model,
+        dim=768,
+        batch_size=settings.embed_batch_size,
+        rate_limiter=AsyncTokenBucket(settings.embed_rpm),
+    )
+    return CachedEmbedder(gemini, cache_repo)

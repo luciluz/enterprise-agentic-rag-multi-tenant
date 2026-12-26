@@ -193,6 +193,13 @@ class DocumentRepository:
 
     async def list_ready(self, scope: TenantScope) -> list[DocumentRecord]:
         """Lista los documentos consultables para el rol, sin cargar `content_md`."""
+        return await self._list(scope, status="ready")
+
+    async def list_visible(self, scope: TenantScope) -> list[DocumentRecord]:
+        """Lista los documentos visibles para el rol en cualquier estado, sin `content_md`."""
+        return await self._list(scope, status=None)
+
+    async def _list(self, scope: TenantScope, *, status: str | None) -> list[DocumentRecord]:
         roles = [scope.role] if scope.role else []
         columns = _DOC_COLUMNS.replace("content_md", "NULL AS content_md")
         async with scoped(self._api_pool, scope) as conn, conn.cursor() as cur:
@@ -200,15 +207,65 @@ class DocumentRepository:
                 f"""
                 SELECT {columns}
                 FROM documents
-                WHERE workspace_id = %s
-                  AND allowed_roles && %s::text[]
-                  AND status = 'ready'
+                WHERE workspace_id = %(ws)s
+                  AND allowed_roles && %(roles)s::text[]
+                  AND (%(status)s::text IS NULL OR status = %(status)s::text)
                 ORDER BY category, slug
                 """,
-                (scope.workspace_id, roles),
+                {"ws": scope.workspace_id, "roles": roles, "status": status},
             )
             rows = await cur.fetchall()
         return [_row_to_document(row) for row in rows]
+
+    async def update_metadata(
+        self,
+        scope: TenantScope,
+        document_id: UUID,
+        *,
+        category: str | None,
+        allowed_roles: list[str] | None,
+        confidentiality: str | None,
+    ) -> DocumentRecord:
+        """Actualiza los campos indicados; un trigger propaga roles y categoría a los chunks."""
+        roles = [scope.role] if scope.role else []
+        async with scoped(self._api_pool, scope) as conn, conn.cursor() as cur:
+            await cur.execute(
+                f"""
+                UPDATE documents
+                SET category = COALESCE(%s, category),
+                    allowed_roles = COALESCE(%s::text[], allowed_roles),
+                    confidentiality = COALESCE(%s, confidentiality),
+                    updated_at = now()
+                WHERE workspace_id = %s
+                  AND allowed_roles && %s::text[]
+                  AND id = %s
+                RETURNING {_DOC_COLUMNS}
+                """,
+                (category, allowed_roles, confidentiality, scope.workspace_id, roles, document_id),
+            )
+            row = await cur.fetchone()
+        if row is None:
+            raise DocumentNotFoundError(f"Documento {document_id} no encontrado.")
+        return _row_to_document(row)
+
+    async def delete(self, scope: TenantScope, document_id: UUID) -> str:
+        """Borra el documento (chunks y jobs caen en cascada) y devuelve la ruta de su archivo."""
+        roles = [scope.role] if scope.role else []
+        async with scoped(self._api_pool, scope) as conn, conn.cursor() as cur:
+            await cur.execute(
+                """
+                DELETE FROM documents
+                WHERE workspace_id = %s
+                  AND allowed_roles && %s::text[]
+                  AND id = %s
+                RETURNING storage_path
+                """,
+                (scope.workspace_id, roles, document_id),
+            )
+            row = await cur.fetchone()
+        if row is None:
+            raise DocumentNotFoundError(f"Documento {document_id} no encontrado.")
+        return str(row[0])
 
     async def get_for_worker(self, workspace_id: UUID, document_id: UUID) -> DocumentRecord | None:
         """Recupera un documento desde app_worker (scope de tenant sin restricción de rol)."""

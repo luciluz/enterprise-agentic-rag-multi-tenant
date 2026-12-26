@@ -15,7 +15,7 @@ run_id_var: ContextVar[str | None] = ContextVar("run_id", default=None)
 class JsonLogFormatter(logging.Formatter):
     """Formateador JSON liviano que incluye metadatos de contexto como run_id."""
 
-    _EXTRA_KEYS = ("run_id", "workspace_slug", "role", "latency_ms", "tokens")
+    _EXTRA_KEYS = ("run_id", "workspace_slug", "role", "status", "latency_ms", "tokens")
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
@@ -49,3 +49,9 @@ def configure_logging(level: str = "INFO") -> None:
 
     root.handlers.clear()
     root.addHandler(handler)
+
+    # Uvicorn instala handlers propios en texto plano; así sus logs también salen en JSON.
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers.clear()
+        uvicorn_logger.propagate = True

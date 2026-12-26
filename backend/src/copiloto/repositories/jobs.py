@@ -88,6 +88,20 @@ class JobRepository:
                 (job_id,),
             )
 
+    async def release(self, job_id: int) -> None:
+        """Devuelve a la cola un job interrumpido, sin contar el intento."""
+        async with self._worker_pool.connection() as conn, conn.transaction():
+            await conn.execute(
+                """
+                UPDATE ingestion_jobs
+                SET status = 'pending',
+                    attempts = GREATEST(attempts - 1, 0),
+                    locked_at = NULL
+                WHERE id = %s AND status = 'running'
+                """,
+                (job_id,),
+            )
+
     async def fail(
         self,
         job_id: int,

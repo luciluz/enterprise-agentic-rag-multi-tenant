@@ -53,3 +53,15 @@ class PayloadTooLargeError(CopilotoError):
 
 class DocumentParseError(CopilotoError):
     """Fallo al extraer bloques estructurados del archivo fuente."""
+
+
+class PermissionDeniedError(CopilotoError):
+    """El rol no puede administrar la base de conocimiento."""
+
+
+class ConversationNotFoundError(CopilotoError):
+    """La conversación no existe o no pertenece al rol actual."""
+
+
+class ChatUnavailableError(CopilotoError):
+    """El chat no está configurado (falta la clave de Gemini)."""

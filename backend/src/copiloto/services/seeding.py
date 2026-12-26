@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from copiloto.db.pool import DatabasePools
+from copiloto.domain.context import RequestContext
 from copiloto.domain.errors import SeedError
 from copiloto.ingestion.pipeline import IngestionPipeline
 from copiloto.ingestion.worker import IngestionWorker
@@ -164,6 +165,8 @@ class SeedService:
         workspace = await WorkspaceService(self._pools.api).create_from_manifest(
             manifest, is_demo=True
         )
+        roles = await WorkspaceRepository(self._pools.api).list_roles(workspace.id)
+        admin = RequestContext(workspace, next(r for r in roles if r.key == manifest.admin_role))
         documents = DocumentService(
             self._pools.api,
             uploads_dir=self._uploads_dir,
@@ -172,8 +175,7 @@ class SeedService:
         document_ids = []
         for doc in seed.documents:
             record = await documents.upload(
-                workspace_id=workspace.id,
-                actor_role=manifest.admin_role,
+                admin,
                 filename=doc.filename,
                 data=(seed.files_dir / doc.filename).read_bytes(),
                 category=doc.category,

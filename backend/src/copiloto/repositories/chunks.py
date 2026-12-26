@@ -13,6 +13,7 @@ import numpy as np
 from copiloto.db.pool import AsyncPool
 from copiloto.db.session import scoped
 from copiloto.domain.context import TenantScope
+from copiloto.domain.errors import DocumentNotFoundError
 from copiloto.domain.models import OutlineItem, RetrievedChunk, SearchFilters
 from copiloto.ingestion.chunker import ChunkDraft
 from copiloto.retrieval.rrf import FusedHit
@@ -126,8 +127,6 @@ class ChunkRepository:
         *,
         workspace_id: UUID,
         document_id: UUID,
-        allowed_roles: Sequence[str],
-        category: str,
         content_md: str,
         page_count: int | None,
         summary: str,
@@ -136,18 +135,19 @@ class ChunkRepository:
         embeddings: Sequence[Sequence[float]],
         embedding_model: str,
     ) -> int:
-        """Reemplaza atómicamente los chunks del documento y pasa su estado a ready."""
+        """Reemplaza atómicamente los chunks del documento y pasa su estado a ready.
+
+        Los roles y la categoría se leen acá, con la fila bloqueada: si se editaron mientras se
+        calculaban los embeddings, los chunks deben nacer con los permisos nuevos.
+        """
         if len(drafts) != len(embeddings):
             raise ValueError("La cantidad de chunks y de embeddings debe coincidir")
 
         worker_scope = TenantScope(workspace_id=workspace_id, role=None)
-        roles_list = list(allowed_roles)
         outline_json = json.dumps([item.to_dict() for item in outline], ensure_ascii=False)
 
-        rows_params = [
+        draft_params = [
             (
-                workspace_id,
-                document_id,
                 draft.index,
                 draft.page_start,
                 draft.page_end,
@@ -159,8 +159,6 @@ class ChunkRepository:
                 draft.char_end,
                 draft.token_estimate,
                 draft.codes,
-                roles_list,
-                category,
                 np.asarray(vec, dtype=np.float32),
                 embedding_model,
             )
@@ -169,26 +167,41 @@ class ChunkRepository:
 
         async with scoped(self._worker_pool, worker_scope) as conn, conn.cursor() as cur:
             await cur.execute(
+                """
+                SELECT allowed_roles, category
+                FROM documents
+                WHERE workspace_id = %s AND id = %s
+                FOR UPDATE
+                """,
+                (workspace_id, document_id),
+            )
+            current = await cur.fetchone()
+            if current is None:
+                raise DocumentNotFoundError(f"El documento {document_id} se borró al indexarlo.")
+
+            await cur.execute(
                 "DELETE FROM chunks WHERE workspace_id = %s AND document_id = %s",
                 (workspace_id, document_id),
             )
 
-            if rows_params:
+            if draft_params:
                 await cur.executemany(
                     """
                     INSERT INTO chunks (
-                      workspace_id, document_id, chunk_index, page_start, page_end,
+                      workspace_id, document_id, allowed_roles, category,
+                      chunk_index, page_start, page_end,
                       section_path, section_title, block_types, content,
                       char_start, char_end, token_estimate, codes,
-                      allowed_roles, category, embedding, embedding_model
+                      embedding, embedding_model
                     ) VALUES (
-                      %s, %s, %s, %s, %s,
+                      %s, %s, %s, %s,
+                      %s, %s, %s,
                       %s, %s, %s, %s,
                       %s, %s, %s, %s,
-                      %s, %s, %s, %s
+                      %s, %s
                     )
                     """,
-                    rows_params,
+                    [(workspace_id, document_id, *current, *params) for params in draft_params],
                 )
 
             await cur.execute(
@@ -373,6 +386,17 @@ class ChunkRepository:
             low_idx = max(0, center_idx - safe_before)
             high_idx = center_idx + safe_after
 
+        return await self.by_index(scope, doc_id, low_idx, high_idx)
+
+    async def by_index(
+        self, scope: TenantScope, document_id: UUID, first: int, last: int
+    ) -> list[RetrievedChunk]:
+        """Devuelve los chunks visibles de un documento con índice entre `first` y `last`."""
+        if not scope.role:
+            return []
+
+        roles = [scope.role]
+        async with scoped(self._api_pool, scope) as conn, conn.cursor() as cur:
             await cur.execute(
                 f"""
                 SELECT {_HYDRATE_COLUMNS}
@@ -387,10 +411,9 @@ class ChunkRepository:
                   AND c.chunk_index BETWEEN %s AND %s
                 ORDER BY c.chunk_index ASC
                 """,
-                (scope.workspace_id, roles, roles, doc_id, low_idx, high_idx),
+                (scope.workspace_id, roles, roles, document_id, first, last),
             )
             rows = await cur.fetchall()
-
         return [_row_to_retrieved(row) for row in rows]
 
     async def section(
