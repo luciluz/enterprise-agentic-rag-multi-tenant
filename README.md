@@ -219,3 +219,7 @@ seeds/      Los dos workspaces de ejemplo
 evals/      Casos de evaluación y baseline
 docs/       ADRs, guion de demo y capturas
 ```
+
+## Licencia
+
+[MIT](LICENSE): podés usar, modificar y distribuir el código si conservás el aviso de copyright.

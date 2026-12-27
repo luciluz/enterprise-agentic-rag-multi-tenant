@@ -1,7 +1,7 @@
 # Evaluación end-to-end
 
 - Corrida: `20261226-182736-gemini-3.5-flash-lite` (2026-12-26 18:40)
-- Modelo: `gemini-3.5-flash-lite` · prompt `v1` · commit `4297c5a`
+- Modelo: `gemini-3.5-flash-lite` · prompt `v1` · commit `f7e01c1`
 - Casos: 40 de 40 (27 con respuesta esperada)
 
 ## Métricas
