@@ -40,5 +40,6 @@ Thumbs.db
 *.swp
 *.swo
 
-# Notas personales para grabar la demo y para entrevistas
+# Documentos de trabajo personales
 docs/demo-script.md
+plan-implementacion.md
