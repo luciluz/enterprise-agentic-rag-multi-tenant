@@ -45,8 +45,6 @@ Abrí `http://localhost:5173`. La API documenta sus endpoints en `http://localho
 
 `make demo` recrea los dos workspaces de ejemplo cada vez, con sus conversaciones y los documentos que les hayas agregado. No toca los workspaces que creaste. Para levantar el stack sin recargar los datos, usá `make up`.
 
-El [guion de demo](docs/demo-script.md) propone un recorrido de 90 segundos y otro de 5 minutos.
-
 ## Arquitectura
 
 ```mermaid
@@ -217,7 +215,7 @@ frontend/   Interfaz web (React + TypeScript)
 infra/      Roles de la base y configuración de nginx
 seeds/      Los dos workspaces de ejemplo
 evals/      Casos de evaluación y baseline
-docs/       ADRs, guion de demo y capturas
+docs/       ADRs y capturas
 ```
 
 ## Licencia

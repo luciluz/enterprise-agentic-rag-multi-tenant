@@ -39,3 +39,6 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Notas personales para grabar la demo y para entrevistas
+docs/demo-script.md
