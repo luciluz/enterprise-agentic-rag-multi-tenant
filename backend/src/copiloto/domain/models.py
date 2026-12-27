@@ -115,7 +115,7 @@ class RetrievedChunk:
 
 @dataclass(frozen=True, slots=True)
 class SourceRef:
-    """Fuente citada en una respuesta, armada desde la DB bajo RLS y no desde el texto del modelo."""
+    """Fuente citada en una respuesta: se arma desde la DB bajo RLS, no con texto del modelo."""
 
     marker: int
     chunk_id: int
