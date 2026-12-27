@@ -28,6 +28,6 @@ async def send_message(
     conversation_id: UUID,
     body: MessageCreate,
 ) -> StreamingResponse:
-    """Responde con los eventos del agente (§6); el stream termina siempre con `done`."""
+    """Responde con los eventos del agente; el stream termina siempre con `done`."""
     events = await chat.stream_reply(ctx, conversation_id, body.content, request.is_disconnected)
     return sse_response(events)

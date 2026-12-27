@@ -25,7 +25,7 @@ from copiloto.services.workspaces import WorkspaceManifest, WorkspaceService, lo
 
 
 class SeedDocument(BaseModel):
-    """Front-matter de una fuente de seed (§4.3)."""
+    """Front-matter YAML de un documento de seeds/*/sources/."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

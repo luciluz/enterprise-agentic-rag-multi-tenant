@@ -78,7 +78,7 @@ async def test_full_ingestion_duplicate_rejection_and_cached_reindex(
         uploads_dir=tmp_path,
         title="Política y Catálogo 2026",
     )
-    # La regla §2.3 agrega siempre los roles con can_manage_kb=true ('direccion')
+    # Se agregan siempre los roles con can_manage_kb=true ('direccion')
     assert doc.allowed_roles == ["vendedor", "direccion"]
 
     await worker.run_until_idle(timeout_s=10.0)

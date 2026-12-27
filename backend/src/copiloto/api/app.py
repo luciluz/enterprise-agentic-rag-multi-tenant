@@ -93,7 +93,7 @@ def create_app(
             app_llm, app_embedder = llm, embedder
             if resolved_settings.has_api_key:
                 # Un solo cliente y un solo limitador por proceso: todos los turnos comparten el
-                # cupo, y `forward_retry` deriva cada reintento al turno que lo originó (§D.2).
+                # cupo, y `forward_retry` deriva cada reintento al turno que lo originó.
                 app_llm = app_llm or build_llm(
                     resolved_settings,
                     "chat",

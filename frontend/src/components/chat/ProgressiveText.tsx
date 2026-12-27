@@ -9,7 +9,7 @@ import { rehypeReveal, revealTiming } from "@/lib/reveal";
 
 /**
  * Respuesta en Markdown con sus citas. Mientras `revealing`, el texto aparece palabra por palabra;
- * los chips aparecen al completarse, y un click la completa de inmediato (C5).
+ * los chips aparecen al completarse, y un click la completa de inmediato.
  */
 export function ProgressiveText({
   content,

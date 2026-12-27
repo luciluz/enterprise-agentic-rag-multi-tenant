@@ -1,4 +1,4 @@
-"""Métricas deterministas de los evals (§8.2): funciones puras sobre resultados ya guardados."""
+"""Métricas deterministas de los evals: funciones puras sobre resultados ya guardados."""
 
 from __future__ import annotations
 

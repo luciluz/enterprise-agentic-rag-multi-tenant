@@ -1,4 +1,4 @@
-"""Traducción de errores al formato `{"error": {"code", "message"}}` de la §6."""
+"""Traducción de errores al formato `{"error": {"code", "message"}}` de la API."""
 
 from __future__ import annotations
 

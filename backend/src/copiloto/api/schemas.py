@@ -1,4 +1,4 @@
-"""Esquemas de entrada y salida de la API (§6)."""
+"""Esquemas de entrada y salida de la API."""
 
 from __future__ import annotations
 

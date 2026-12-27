@@ -1,4 +1,4 @@
-/** Espejo manual de los schemas de la API (§6, `backend/src/copiloto/api/schemas.py`). */
+/** Espejo manual de los schemas de la API (`backend/src/copiloto/api/schemas.py`). */
 
 export type WorkspaceTemplate = "comercial" | "salud" | "generica";
 export type Confidentiality = "public" | "internal" | "confidential";

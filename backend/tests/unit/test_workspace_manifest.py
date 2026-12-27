@@ -23,7 +23,7 @@ def _manifest(**overrides: Any) -> dict[str, Any]:
 
 
 def test_templates_match_plan_roles_and_have_one_admin() -> None:
-    """Cada plantilla define los roles del plan y un único administrador."""
+    """Cada plantilla define los roles esperados y un único administrador."""
     keys = {name: [r.key for r in roles] for name, roles in ROLE_TEMPLATES.items()}
     assert keys == {
         "comercial": ["vendedor", "supervisor", "direccion"],

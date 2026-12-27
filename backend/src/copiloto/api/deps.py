@@ -77,7 +77,7 @@ async def get_request_context(
 ) -> RequestContext:
     """Valida el workspace del path y el rol del header.
 
-    MOCK EXPLÍCITO DE IDENTIDAD (C10): confía en lo que envía el cliente. Es el único punto a
+    MOCK EXPLÍCITO DE IDENTIDAD: confía en lo que envía el cliente. Es el único punto a
     reemplazar por autenticación real (por ejemplo, claims de un JWT verificado).
     """
     workspace = await workspaces.get_by_id(workspace_id)

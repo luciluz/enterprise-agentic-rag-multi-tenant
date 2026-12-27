@@ -1,7 +1,7 @@
 import type { Role } from "@/api/types";
 import { Checkbox } from "@/components/ui/checkbox";
 
-/** Roles con acceso a un documento. Los que administran la KB van siempre incluidos (§2.3). */
+/** Roles con acceso a un documento. Los que administran la KB van siempre incluidos. */
 export function RolesField({
   roles,
   selected,

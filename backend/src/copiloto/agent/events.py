@@ -1,4 +1,4 @@
-"""Eventos que emite el agente durante un turno (unión discriminada por `type`, §6)."""
+"""Eventos que emite el agente durante un turno (unión discriminada por `type`)."""
 
 from __future__ import annotations
 

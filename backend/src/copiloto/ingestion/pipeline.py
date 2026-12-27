@@ -64,7 +64,10 @@ def _extension_for_mime(mime_type: str, original_filename: str) -> str:
 
 
 def resolve_allowed_roles(requested: Sequence[str], defined: Sequence[RoleRecord]) -> list[str]:
-    """Valida los roles pedidos y agrega siempre los que tienen can_manage_kb (regla §2.3)."""
+    """Valida los roles pedidos y agrega siempre los que tienen can_manage_kb.
+
+    Así quien administra la base ve todos los documentos sin saltear RLS.
+    """
     valid_keys = {r.key for r in defined}
     unknown = [r for r in requested if r not in valid_keys]
     if unknown:

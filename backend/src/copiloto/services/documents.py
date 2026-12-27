@@ -70,7 +70,7 @@ class DocumentService:
     ) -> DocumentRecord:
         """Guarda el archivo y encola su ingesta.
 
-        ``allowed_roles`` se completa siempre con los roles ``can_manage_kb`` (§2.3), de modo que
+        ``allowed_roles`` se completa siempre con los roles ``can_manage_kb``, de modo que
         el administrador ve todos los documentos sin saltear RLS.
         """
         require_kb_admin(ctx)

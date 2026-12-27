@@ -7,7 +7,7 @@ export function defaultRole(workspace: Workspace): Role | undefined {
   return [...workspace.roles].sort((a, b) => a.rank - b.rank)[0];
 }
 
-/** Roles de un documento: los elegidos más los que administran la KB, siempre incluidos (§2.3). */
+/** Roles de un documento: los elegidos más los que administran la KB, siempre incluidos. */
 export function withAdminRoles(roles: Role[], selected: string[]): string[] {
   return roles.filter((r) => r.can_manage_kb || selected.includes(r.key)).map((r) => r.key);
 }

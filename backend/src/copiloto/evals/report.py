@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 
 from copiloto.evals.metrics import CaseResult, Metrics, SuiteSummary
 
-# Objetivos del baseline (Fase 10): atributo de `Metrics`, etiqueta y mínimo.
+# Objetivos de calidad de la suite: atributo de `Metrics`, etiqueta y mínimo.
 TARGETS: tuple[tuple[str, str, float], ...] = (
     ("compliance", "RBAC & Tenant Isolation Compliance", 1.0),
     ("citation_structural", "Citation Grounding (estructural)", 1.0),

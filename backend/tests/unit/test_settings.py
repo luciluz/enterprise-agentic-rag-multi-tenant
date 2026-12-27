@@ -53,7 +53,7 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_default_settings() -> None:
-    """Verifica que los valores por defecto coincidan con las decisiones cerradas (§C y §3.3)."""
+    """Verifica que los valores por defecto coincidan con los documentados en .env.example."""
     settings = Settings(_env_file=None)
 
     assert settings.gemini_api_key is None

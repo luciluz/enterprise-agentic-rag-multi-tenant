@@ -104,7 +104,13 @@ def verify_quote(quote: str, content: str) -> bool:
 
 
 class GroundingValidator:
-    """Aplica las reglas 1 a 4 de la §5.6 sobre una respuesta propuesta."""
+    """Decide si una respuesta propuesta está respaldada por la evidencia del turno.
+
+    - Cada cita apunta a un fragmento recuperado en este turno.
+    - Se descartan los marcadores sin cita y las citas sin marcador, y se renumera.
+    - Una respuesta que no es abstención necesita al menos una cita válida.
+    - Una frase textual que no coincide con el fragmento se descarta, pero la cita se conserva.
+    """
 
     def validate(self, args: SubmitFinalAnswerArgs, turn: TurnState) -> GroundingReport:
         """Verifica las citas contra `turn.retrieved` y normaliza los marcadores."""

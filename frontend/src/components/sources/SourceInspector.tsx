@@ -66,7 +66,7 @@ function OpenOriginalButton({ document, page }: { document: KbDocument; page: nu
   );
 }
 
-/** Panel lateral con el texto extraído del documento alrededor del fragmento citado (C4). */
+/** Panel lateral con el texto extraído del documento alrededor del fragmento citado (ADR-15). */
 export function SourceInspector({ target }: { target: InspectorTarget }) {
   const close = useUiStore((s) => s.closeInspector);
   const view = useDocumentView(target.documentId, target.chunkId);

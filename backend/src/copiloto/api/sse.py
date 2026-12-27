@@ -1,4 +1,4 @@
-"""Codificación Server-Sent Events de los eventos del agente (§6)."""
+"""Codificación Server-Sent Events de los eventos del agente."""
 
 from __future__ import annotations
 

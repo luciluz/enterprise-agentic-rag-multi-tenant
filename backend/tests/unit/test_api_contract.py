@@ -1,4 +1,4 @@
-"""Contrato HTTP sin DB: identidad, permisos, validación de uploads y formato de error (§6)."""
+"""Contrato HTTP sin DB: identidad, permisos, validación de uploads y formato de error."""
 
 from __future__ import annotations
 

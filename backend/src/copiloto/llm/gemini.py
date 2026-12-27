@@ -119,7 +119,7 @@ def build_llm(
     rate_limiter: AsyncTokenBucket | None = None,
     on_retry: Callable[[RetryEvent], Awaitable[None]] | None = None,
 ) -> LLMClient:
-    """Compone el cliente resiliente para chat (C1) o evals (C2).
+    """Compone el cliente resiliente para `GEMINI_CHAT_MODEL` o `GEMINI_EVAL_MODEL`, según el uso.
 
     Sin `rate_limiter` crea uno propio con `LLM_RPM`: quien construya un cliente por turno (para
     pasar su `on_retry`) debe compartir el limitador, o cada turno arrancaría con el cupo lleno.
